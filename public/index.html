@@ -21,6 +21,7 @@
   #hud{position:fixed;left:10px;top:10px;font:12px/1.5 ui-monospace,Consolas,monospace;color:#9fb0d8;white-space:pre;pointer-events:none;z-index:5;text-shadow:0 0 4px #000}
   #prompt{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);padding:6px 14px;background:#0009;border:1px solid #3a4a73;border-radius:4px;font-size:15px;display:none;z-index:5;pointer-events:none}
   #cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff6;z-index:5;pointer-events:none;display:none}
+  #roundStatus{position:fixed;top:18px;left:50%;transform:translateX(-50%);padding:8px 18px;border:1px solid #52628c;border-radius:6px;background:#080d19dd;color:#e0e8ff;font-size:18px;z-index:6;pointer-events:none;white-space:nowrap}
   #help{position:fixed;right:10px;bottom:10px;font-size:12px;line-height:1.55;color:#9aa8cc;background:#0008;border:1px solid #2a3552;padding:8px 12px;border-radius:6px;z-index:5;display:none}
   .hidden{display:none!important}
 </style>
@@ -38,6 +39,7 @@
   <p style="font-size:13px;opacity:.55">VR (Quest): right trigger = open / close doors, windows, switch lamps &middot; left trigger = flashlight &middot; left stick = move (test only) &middot; right stick = turn</p>
 </div>
 <div id="hud"></div>
+<div id="roundStatus" class="hidden"></div>
 <div id="cross"></div>
 <div id="prompt"></div>
 <div id="help">WASD move &middot; Shift sprint &middot; C crouch &middot; Mouse look<br>E / click: open door, window, switch lamp<br>F flashlight &middot; L all lamps on/off &middot; H hide this help</div>

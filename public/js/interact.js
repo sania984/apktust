@@ -59,15 +59,19 @@ export class Door {
 
 export class Win {
   constructor(root, meta, entry) {
-    this.kind = 'window'; this.id = meta.id; this.name = 'window'; this.open = false;
+    this.kind = 'window'; this.id = meta.id; this.name = 'window'; this.open = false; this.broken = false;
     this.inward = new THREE.Vector3(...(entry ? entry.outward : [0, 0, 1])).multiplyScalar(-1);
     this.leaf = new Hinged(root, meta.id, meta.node, meta.hinge, meta.free, 80); this.meshes = this.leaf.meshes;
     this.center = new THREE.Vector3(...meta.center);
   }
   toggle() { this.setOpen(!this.open); return this.open; }
-  setOpen(open) { this.open = open; if (open) this.leaf.sign = swingSign(this.leaf.hinge, this.leaf.free, this.inward); this.leaf.target = open ? this.leaf.maxAngle : 0; }
+  setOpen(open) { if (this.broken && !open) return; this.open = open; if (open) this.leaf.sign = swingSign(this.leaf.hinge, this.leaf.free, this.inward); this.leaf.target = open ? this.leaf.maxAngle : 0; }
+  breakWindow() {
+    if (this.broken) return;
+    this.broken=true; this.leaf.maxAngle=THREE.MathUtils.degToRad(155); this.setOpen(true);
+  }
   update(dt) { this.leaf.update(dt); }
-  prompt() { return this.open ? 'Close window' : 'Open window'; }
+  prompt() { return this.broken ? 'Broken window' : this.open ? 'Close window' : 'Open window'; }
 }
 
 export class Interaction {

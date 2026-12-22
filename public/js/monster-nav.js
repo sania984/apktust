@@ -47,7 +47,7 @@ export class MonsterNav {
     this.world = world; this.nodes = []; this.cells = new Map();
     this.step = 0.65; this.ready = false; this.avoid = new Map();
     this.ray=new THREE.Ray(); this.dir=new THREE.Vector3();
-    this.doors=[]; this.doorObstacles=[];
+    this.doors=[]; this.windows=[]; this.windowLinks=new Map(); this.doorObstacles=[];
   }
   async build() {
     const { bvh, meta } = this.world, s = this.step;
@@ -110,7 +110,47 @@ export class MonsterNav {
       }
       if (n.id%60===0) await new Promise(r=>setTimeout(r,0));
     }
+    this.buildWindowLinks();
     this.ready = true;
+  }
+  // Windows are explicit traversal links, including climbs from the ground to an upper floor.
+  buildWindowLinks() {
+    for (const e of this.world.meta.entryPoints) {
+      if (e.type!=='window' || !e.exterior) continue;
+      const w=this.windows.find(w=>w.id===e.id);
+      if (!w) continue;
+      const out=new THREE.Vector3(...e.outward), c=w.center;
+      const nearestSide=(side,y)=>{
+        let best=null,score=Infinity;
+        for (const n of this.nodes) {
+          if (Math.abs(n.y-y)>.38) continue;
+          const dx=n.x-c.x,dz=n.z-c.z,depth=(dx*out.x+dz*out.z)*side;
+          const lateral=Math.abs(dx*out.z-dz*out.x);
+          if (depth<.55 || depth>2.05 || lateral>.8) continue;
+          const d=(depth-1.05)**2+2*lateral*lateral+3*(n.y-y)**2;
+          if (d<score) {score=d;best=n;}
+        }
+        return best;
+      };
+      const outside=nearestSide(1,0), inside=nearestSide(-1,e.level*3);
+      if (!outside || !inside) continue;
+      for (const [a,b] of [[outside,inside],[inside,outside]]) {
+        if (!this.windowLinks.has(a.id)) this.windowLinks.set(a.id,[]);
+        this.windowLinks.get(a.id).push({to:b.id,window:w.id});
+      }
+    }
+  }
+  doorCost(a,b) {
+    let cost=0;
+    for (const d of this.doors) {
+      if (d.open || Math.abs((a.y+b.y)/2-d.y0)>.6) continue;
+      const x=(a.x-d.center.x)*d.n.x+(a.z-d.center.z)*d.n.z;
+      const z=(b.x-d.center.x)*d.n.x+(b.z-d.center.z)*d.n.z;
+      if ((x>0)===(z>0) || Math.abs(x-z)<1e-6) continue;
+      const t=x/(x-z), px=a.x+(b.x-a.x)*t-d.center.x, pz=a.z+(b.z-a.z)*t-d.center.z;
+      if (Math.abs(px*d.n.z-pz*d.n.x)<(d.leaves.length>1 ? .95 : .7)) cost+=2.5;
+    }
+    return cost;
   }
   nearest(p, accessible=false) {
     if (accessible) {
@@ -221,14 +261,18 @@ export class MonsterNav {
     this.refreshDoors();
     const a=this.nearest(from,true), b=this.nearest(to);
     if (!a || !b) return [];
-    const open=new MinHeap(), cost=new Map([[a.id,0]]), prev=new Map(), closed=new Set();
+    const open=new MinHeap(), cost=new Map([[a.id,0]]), prev=new Map(), via=new Map(), closed=new Set();
     const heuristic = n => Math.hypot(n.x-b.x,n.y-b.y,n.z-b.z);
     open.push(a.id,heuristic(a));
     const now=performance.now();
     let closest=a.id, closestDist=heuristic(a);
     const finish = end => {
-      const route=[]; while (end !== a.id) { route.push(this.nodes[end]); end=prev.get(end); }
-      return this.smooth(from,route.reverse());
+      const route=[]; while (end !== a.id) {
+        route.push(via.has(end) ? {...this.nodes[end],viaWindow:via.get(end),viaFrom:this.nodes[prev.get(end)]} : this.nodes[end]);
+        end=prev.get(end);
+      }
+      route.reverse();
+      return route.some(n=>n.viaWindow) ? route : this.smooth(from,route);
     };
     while (open.length) {
       const id=open.pop();
@@ -238,12 +282,20 @@ export class MonsterNav {
       const n=this.nodes[id];
       const distance=heuristic(n);
       if (distance<closestDist) { closestDist=distance; closest=id; }
-      for (const k of n.links) {
+      const edges=[...n.links.map(to=>({to})),...(this.windowLinks.get(id)||[])];
+      for (const edge of edges) {
+        const k=edge.to;
         if (closed.has(k)) continue;
         const m=this.nodes[k], penalty=((this.avoid.get(this.edgeKey(id,k)) || 0)>now ? 12 : 0)
           + (this.doorBlocked(n,m) ? 24 : 0);
-        const c=cost.get(id)+Math.hypot(n.x-m.x,n.y-m.y,n.z-m.z)+penalty;
-        if (c < (cost.get(k) ?? Infinity)) { cost.set(k,c); prev.set(k,id); open.push(k,c+heuristic(m)); }
+        const window=this.windows.find(w=>w.id===edge.window);
+        const actionCost=edge.window ? (window?.open ? 3.4 : 4.6) : this.doorCost(n,m);
+        const c=cost.get(id)+Math.hypot(n.x-m.x,n.y-m.y,n.z-m.z)+penalty+actionCost;
+        if (c < (cost.get(k) ?? Infinity)) {
+          cost.set(k,c); prev.set(k,id);
+          if (edge.window) via.set(k,edge.window); else via.delete(k);
+          open.push(k,c+heuristic(m));
+        }
       }
     }
     return finish(closest);

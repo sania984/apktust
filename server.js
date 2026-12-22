@@ -76,6 +76,10 @@ server.listen(PORT, '0.0.0.0', () => {
 const MAX_PLAYERS = 16, POSE_LEN = 61;
 const wss = new WebSocketServer({ noServer: true, maxPayload: 512 });
 const players = new Map();   // id -> { ws, name, last }
+const brokenDoors = new Map();
+const PREP_MS=40000;
+let roundDeadline=null;
+const remaining=()=>roundDeadline===null ? null : Math.max(0,roundDeadline-Date.now());
 server.on('upgrade', (req, socket, head) => {
   let p = ''; try { p = new URL(req.url, 'http://x').pathname; } catch { /* ignore */ }
   if (p !== '/ws') { socket.destroy(); return; }
@@ -88,7 +92,8 @@ wss.on('connection', (ws, req) => {
   if (!id || players.size >= MAX_PLAYERS) { ws.close(1013, 'room full'); return; }
   let name = ''; try { name = new URL(req.url, 'http://x').searchParams.get('name'); } catch { /* ignore */ }
   const me = { ws, name: cleanName(name, id), last: 0, alive: true }; players.set(id, me);
-  ws.send(JSON.stringify({ t: 'welcome', id, name: me.name, players: [...players].filter(([k]) => k !== id).map(([k, p]) => ({ id: k, name: p.name })) }));
+  ws.send(JSON.stringify({ t: 'welcome', id, name: me.name, roundRemaining:remaining(), players: [...players].filter(([k]) => k !== id).map(([k, p]) => ({ id: k, name: p.name })) }));
+  for (const entry of brokenDoors.values()) ws.send(JSON.stringify(entry));
   broadcastJSON({ t: 'join', id, name: me.name }, id);
   ws.on('pong', () => { me.alive = true; });
   ws.on('message', (data, isBinary) => {
@@ -96,6 +101,17 @@ wss.on('connection', (ws, req) => {
     if (!isBinary) {
       if (data.length > 200) return;
       let m; try { m = JSON.parse(String(data)); } catch { return; }
+      if (m.t==='roundStart') {
+        if (roundDeadline===null) { roundDeadline=Date.now()+PREP_MS; broadcastJSON({t:'round',remaining:remaining()}); }
+        else ws.send(JSON.stringify({t:'round',remaining:remaining()}));
+        return;
+      }
+      if (m.t==='monsterBreak') {
+        const kind=m.kind || 'door';
+        if (!host || !['door','window'].includes(kind) || typeof m.id!=='string' || !/^[a-z0-9_-]{1,48}$/i.test(m.id) || ![1,-1].includes(m.side)) return;
+        const entry={t:m.t,id:m.id,side:m.side,kind};
+        brokenDoors.set(kind+':'+m.id,entry); broadcastJSON(entry,id); return;
+      }
       if (!['monsterInteract','worldInteract'].includes(m.t) || (m.t==='monsterInteract' && !host) || !['door','window'].includes(m.kind) ||
           typeof m.id !== 'string' || !/^[a-z0-9_-]{1,48}$/i.test(m.id) || typeof m.open !== 'boolean') return;
       broadcastJSON({ t:m.t, kind:m.kind, id:m.id, open:m.open }, id);
@@ -104,7 +120,7 @@ wss.on('connection', (ws, req) => {
     if (data.length === 19 && data[0] === 3) {
       if (!host || Date.now() - (me.lastMonster || 0) < 65) return;
       for (let i=0; i<4; i++) if (!Number.isFinite(data.readFloatLE(1+i*4))) return;
-      if (data[17] > 4 || data[18] > 1) return;
+      if (data[17] > 6 || data[18] > 1) return;
       me.lastMonster=Date.now();
       const out=Buffer.from(data); out[0]=4;
       for (const [k,p] of players) if (k!==id && p.ws.readyState===1) p.ws.send(out,{binary:true});
@@ -118,7 +134,10 @@ wss.on('connection', (ws, req) => {
     const out = Buffer.allocUnsafe(POSE_LEN + 1); out[0] = 2; out[1] = id; data.copy(out, 2, 1, POSE_LEN);
     for (const [k, p] of players) if (k !== id && p.ws.readyState === 1) p.ws.send(out, { binary: true });
   });
-  ws.on('close', () => { players.delete(id); broadcastJSON({ t: 'leave', id }); });
+  ws.on('close', () => {
+    players.delete(id); broadcastJSON({ t: 'leave', id });
+    if (!players.size) { roundDeadline=null; brokenDoors.clear(); }
+  });
   ws.on('error', () => {});
 });
 setInterval(() => { for (const [id, p] of players) { if (!p.alive) { p.ws.terminate(); continue; } p.alive = false; try { p.ws.ping(); } catch { /* ignore */ } } }, 15000).unref();

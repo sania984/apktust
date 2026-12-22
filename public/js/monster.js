@@ -40,6 +40,8 @@ async function loadActor(index) {
   const offset = new THREE.Group(); offset.add(normalizer);
   normalizer.position.set(-center.x, -bounds.min.y, -center.z);
   offset.scale.setScalar(spec.height / size.y);
+  // The Shiver FBX faces local -Z. Navigation uses +Z as forward.
+  if (index===1) offset.rotation.y=Math.PI;
   model.traverse(o => { if (o.isMesh) { o.frustumCulled = false; } });
   const root = new THREE.Group(); root.name = spec.name; root.add(offset);
   const mixer = new THREE.AnimationMixer(model), actions = new Map();
@@ -85,9 +87,10 @@ export class Monster {
     this.windowGoal=null; this.searchIndex=0; this.ready=false; this.remote=false;
     this.cache=new Map(); this.ray=new THREE.Ray(); this.tmp=new THREE.Vector3();
     this.plannedGoal=null; this.stuckTime=0; this.stuckCount=0; this.progressPos=new THREE.Vector3();
-    this.nav.doors=interaction.doors; this.steerSide=1;
+    this.nav.doors=interaction.doors; this.nav.windows=interaction.windows; this.steerSide=1;
     this.detour=null; this.detourTime=0;
     this.breakTime=0; this.breakTarget=null; this.breakSide=1; this.resumeState='patrol';
+    this.climb=null; this.climbTime=0;
   }
   async getActor(i) {
     if (!this.cache.has(i)) this.cache.set(i, loadActor(i));
@@ -110,7 +113,7 @@ export class Monster {
       Math.hypot(n.x-3.2,n.z+4.4)>7);
     const n=candidates[Math.floor(Math.random()*candidates.length)];
     if (!n) return;
-    this.pos.set(n.x,n.y,n.z); this.ready=true; this.actor.root.visible=true;
+    this.pos.set(n.x,n.y,n.z); this.ready=true; this.actor.root.visible=false;
     const front=this.interaction.doors.find(d=>d.id==='front');
     if (front) {
       const inside=front.center.clone();
@@ -209,7 +212,7 @@ export class Monster {
       else this.goal=this.lastSeen.clone();
     } else {
       this.unseen+=dt;
-      if (this.state==='chase' && this.unseen>2.5) {
+      if (this.state==='chase' && this.unseen>7) {
         this.searchIndex=0; this.setGoal(this.lastSeen || this.pos,'investigate');
       }
       if (this.noiseTime>0 && this.suspicion>.45 && !['chase','search','investigate'].includes(this.state)) {
@@ -220,6 +223,18 @@ export class Monster {
   update(dt, players) {
     if (!this.ready || !this.actor || this.remote) return;
     this.elapsed+=dt; this.scan+=dt; this.repath-=dt; this.noiseTime=Math.max(0,this.noiseTime-dt);
+    if (this.state==='climb' && this.climb) {
+      const c=this.climb;
+      this.climbTime+=dt;
+      const t=Math.max(0,Math.min(1,(this.climbTime-.5)/3.4)), s=t*t*(3-2*t);
+      this.pos.lerpVectors(c.start,c.end,s);
+      this.pos.y+=Math.sin(Math.PI*s)*(1.15+Math.abs(c.end.y-c.start.y)*.4);
+      if (t>=1) {
+        this.pos.copy(c.end); this.route.shift(); this.climb=null;
+        this.state=this.resumeState; this.repath=0;
+      }
+      this.animate(dt,false); return;
+    }
     if (this.state==='break') {
       this.breakTime+=dt;
       if (this.breakTime>=5) {
@@ -243,15 +258,26 @@ export class Monster {
     const next=this.route[0];
     let moving=false;
     if (next) {
-      const dx=next.x-this.pos.x, dz=next.z-this.pos.z, d=Math.hypot(dx,dz);
-      if (d<.10 && Math.abs(next.y-this.pos.y)<.2) { if (!this.detour) this.route.shift(); }
+      if (next.viaWindow && this.pos.distanceTo(new THREE.Vector3(next.viaFrom.x,next.viaFrom.y,next.viaFrom.z))<.16) {
+        const w=this.interaction.windows.find(w=>w.id===next.viaWindow);
+        if (w) {
+          if (!w.open) { w.breakWindow(); this.onWindowBreak?.(w.id); }
+          this.climb={start:this.pos.clone(),end:new THREE.Vector3(next.x,next.y,next.z)};
+          this.yaw=Math.atan2(next.x-this.pos.x,next.z-this.pos.z);
+          this.resumeState=this.state; this.state='climb'; this.climbTime=0;
+          this.animate(dt,false); return;
+        }
+      }
+      const dest=next.viaWindow ? next.viaFrom : next;
+      const dx=dest.x-this.pos.x, dz=dest.z-this.pos.z, d=Math.hypot(dx,dz);
+      if (!next.viaWindow && d<.10 && Math.abs(dest.y-this.pos.y)<.2) { if (!this.detour) this.route.shift(); }
       else {
         const want=Math.atan2(dx,dz);
         this.yaw+=wrapAngle(want-this.yaw)*Math.min(1,dt*7);
         const speed=this.state==='chase' ? 3.1 : this.state==='investigate' ? 1.65 : 1.1;
         const turn=Math.abs(wrapAngle(want-this.yaw));
         const pace=speed*Math.max(.28,1-turn/Math.PI*.75);
-        const t=Math.min(1,pace*dt/Math.max(d,.001));
+        const t=Math.min(1,pace*dt/Math.max(Math.hypot(d,dest.y-this.pos.y),.001));
         // Open a door before moving into its leaf.
         for (const door of this.interaction.doors) {
           const ox=door.center.x-this.pos.x, oz=door.center.z-this.pos.z;
@@ -266,7 +292,7 @@ export class Monster {
             door.toggle(this.pos); this.onInteract?.('door',door.id,true);
           }
         }
-        const y=this.pos.y+(next.y-this.pos.y)*t;
+        const y=this.pos.y+(dest.y-this.pos.y)*t;
         this.pos.set(this.pos.x+dx*t,y,this.pos.z+dz*t); moving=true;
         this.stuckTime+=dt;
         if (this.stuckTime>=1.8) {
@@ -305,14 +331,14 @@ export class Monster {
     }
   }
   packet() {
-    const states=['patrol','window','investigate','search','chase','break'];
+    const states=['patrol','window','investigate','search','chase','break','climb'];
     const b=new ArrayBuffer(19), v=new DataView(b);
     v.setUint8(0,3); [this.pos.x,this.pos.y,this.pos.z,this.yaw].forEach((x,i)=>v.setFloat32(1+i*4,x,true));
     v.setUint8(17,Math.max(0,states.indexOf(this.state))); v.setUint8(18,Math.max(0,this.modelIndex));
     return b;
   }
   async receive(buffer) {
-    const v=new DataView(buffer), states=['patrol','window','investigate','search','chase','break'];
+    const v=new DataView(buffer), states=['patrol','window','investigate','search','chase','break','climb'];
     if (v.byteLength!==19 || v.getUint8(0)!==4) return;
     const vals=[1,5,9,13].map(i=>v.getFloat32(i,true)), index=v.getUint8(18);
     if (!vals.every(Number.isFinite) || index>=MODELS.length) return;
@@ -329,11 +355,14 @@ export class Monster {
     else this.pos.lerp(t.pos,Math.min(1,dt*10));
     this.yaw+=wrapAngle(t.yaw-this.yaw)*Math.min(1,dt*10);
     if (this.state!==t.state) this.breakTime=0;
+    if (this.state!==t.state) this.climbTime=0;
     this.state=t.state;
     if (this.state==='break') this.breakTime+=dt;
+    if (this.state==='climb') this.climbTime+=dt;
     this.animate(dt,moving);
   }
   animate(dt,moving) {
+    this.moving=moving && !['break','climb'].includes(this.state);
     const a=this.actor, kind=moving ? (this.state==='chase' ? 'run' : 'walk') : this.state==='search' ? 'search' : 'idle';
     const action=a.anim[kind] || a.anim.walk || a.anim.idle;
     if (action && action!==a.active) {
@@ -348,13 +377,15 @@ export class Monster {
     const kicking=this.state==='break';
     const kickPhase=kicking ? (this.breakTime*0.8)%1 : 0;
     const kick=kicking ? Math.pow(Math.max(0,Math.sin(kickPhase*Math.PI)),3) : 0;
-    a.root.rotation.set(kicking ? -.12+kick*.25 : this.state==='search' ? .32 : this.state==='window' && !moving ? .16+Math.min(this.timer,2)*.12 : moving ? Math.sin(a.phase)*.045 : Math.sin(a.phase*.25)*.018,this.yaw,0,'YXZ');
+    const climbing=this.state==='climb';
+    a.root.rotation.set(climbing ? .45 : kicking ? -.12+kick*.25 : this.state==='search' ? .32 : this.state==='window' && !moving ? .16+Math.min(this.timer,2)*.12 : moving ? Math.sin(a.phase)*.045 : Math.sin(a.phase*.25)*.018,this.yaw,0,'YXZ');
     // Add a restrained gait to the animated clips, and four forward kicks over five seconds.
     for (const l of a.legs) {
       l.base=l.bone.quaternion.clone();
       const wave=Math.sin(a.phase)*l.side;
       const procedural=!a.anim.walk || a.anim.walk===a.anim.idle;
-      const angle=kicking ? (l.side===1 ? kick*(l.part==='thigh' ? -1.25 : .48) : 0)
+      const angle=climbing ? Math.sin(this.climbTime*5+l.side*1.57)*(l.part==='thigh' ? .6 : .35)
+        : kicking ? (l.side===1 ? kick*(l.part==='thigh' ? -1.25 : .48) : 0)
         : moving ? (l.part==='thigh' ? -wave*(procedural ? .55 : .18)
           : Math.max(0,wave)*(procedural ? .42 : .12)) : 0;
       if (!angle) continue;
