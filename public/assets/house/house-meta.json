@@ -1,0 +1,1510 @@
+{
+ "version": 1,
+ "source": "detached_house_example_16.glb",
+ "doors": [
+  {
+   "id": "front",
+   "name": "Front door",
+   "level": 0,
+   "thin": "z",
+   "center": [
+    5.1,
+    1.05,
+    -9.9
+   ],
+   "leaves": [
+    {
+     "node": "DOOR_front_0",
+     "hinge": [
+      4.395,
+      0,
+      -9.9
+     ],
+     "free": [
+      5.1,
+      -9.9
+     ],
+     "size": [
+      0.71,
+      2.1,
+      0.1
+     ]
+    },
+    {
+     "node": "DOOR_front_1",
+     "hinge": [
+      5.805,
+      0,
+      -9.9
+     ],
+     "free": [
+      5.1,
+      -9.9
+     ],
+     "size": [
+      0.71,
+      2.1,
+      0.1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hall",
+   "name": "Hall double door",
+   "level": 0,
+   "thin": "z",
+   "center": [
+    5.1,
+    1.05,
+    -5.336
+   ],
+   "leaves": [
+    {
+     "node": "DOOR_hall_0",
+     "hinge": [
+      4.415,
+      0,
+      -5.345
+     ],
+     "free": [
+      5.1,
+      -5.345
+     ],
+     "size": [
+      1.441,
+      2.1,
+      0.1
+     ]
+    },
+    {
+     "node": "DOOR_hall_1",
+     "hinge": [
+      5.785,
+      0,
+      -5.345
+     ],
+     "free": [
+      5.1,
+      -5.345
+     ],
+     "size": [
+      1.381,
+      2.03,
+      0.051
+     ]
+    }
+   ]
+  },
+  {
+   "id": "garage",
+   "name": "Garage door",
+   "level": 0,
+   "thin": "z",
+   "center": [
+    8.468,
+    1.05,
+    -3.64
+   ],
+   "leaves": [
+    {
+     "node": "DOOR_garage_0",
+     "hinge": [
+      8.14,
+      0,
+      -3.64
+     ],
+     "free": [
+      8.8,
+      -3.64
+     ],
+     "size": [
+      0.8,
+      2.1,
+      0.1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "kitchen",
+   "name": "Kitchen door",
+   "level": 0,
+   "thin": "x",
+   "center": [
+    7.668,
+    1.05,
+    -4.24
+   ],
+   "leaves": [
+    {
+     "node": "DOOR_kitchen_0",
+     "hinge": [
+      7.675,
+      0,
+      -3.89
+     ],
+     "free": [
+      7.675,
+      -4.42
+     ],
+     "size": [
+      0.1,
+      2.03,
+      0.712
+     ]
+    }
+   ]
+  },
+  {
+   "id": "bathroom",
+   "name": "Bathroom door",
+   "level": 1,
+   "thin": "z",
+   "center": [
+    2.7,
+    4.05,
+    -6.83
+   ],
+   "leaves": [
+    {
+     "node": "DOOR_bathroom_0",
+     "hinge": [
+      2.365,
+      3,
+      -6.825
+     ],
+     "free": [
+      3.03,
+      -6.825
+     ],
+     "size": [
+      0.669,
+      2.021,
+      0.073
+     ]
+    }
+   ]
+  },
+  {
+   "id": "bedroom",
+   "name": "Bedroom door",
+   "level": 1,
+   "thin": "x",
+   "center": [
+    6.985,
+    4.05,
+    -4.536
+   ],
+   "leaves": [
+    {
+     "node": "DOOR_bedroom_0",
+     "hinge": [
+      6.99,
+      3,
+      -4.2
+     ],
+     "free": [
+      6.99,
+      -4.87
+     ],
+     "size": [
+      0.073,
+      2.021,
+      0.676
+     ]
+    }
+   ]
+  }
+ ],
+ "windows": [
+  {
+   "id": "window_0",
+   "node": "WINDOW_0",
+   "level": 0,
+   "thin": "z",
+   "hinge": [
+    8.821,
+    1.1,
+    -10.125
+   ],
+   "free": [
+    9.946,
+    -10.125
+   ],
+   "size": [
+    1.125,
+    1
+   ],
+   "center": [
+    9.384,
+    1.6,
+    -10.125
+   ]
+  },
+  {
+   "id": "window_1",
+   "node": "WINDOW_1",
+   "level": 0,
+   "thin": "x",
+   "hinge": [
+    16.125,
+    1.1,
+    -5.332
+   ],
+   "free": [
+    16.125,
+    -4.207
+   ],
+   "size": [
+    1.125,
+    1
+   ],
+   "center": [
+    16.125,
+    1.6,
+    -4.77
+   ]
+  },
+  {
+   "id": "window_2",
+   "node": "WINDOW_2",
+   "level": 0,
+   "thin": "z",
+   "hinge": [
+    12.438,
+    1.1,
+    -0.875
+   ],
+   "free": [
+    13.563,
+    -0.875
+   ],
+   "size": [
+    1.125,
+    1
+   ],
+   "center": [
+    13,
+    1.6,
+    -0.875
+   ]
+  },
+  {
+   "id": "window_3",
+   "node": "WINDOW_3",
+   "level": 0,
+   "thin": "z",
+   "hinge": [
+    12.101,
+    1.1,
+    -7.104
+   ],
+   "free": [
+    13.038,
+    -7.104
+   ],
+   "size": [
+    0.936,
+    1
+   ],
+   "center": [
+    12.569,
+    1.6,
+    -7.104
+   ]
+  },
+  {
+   "id": "window_4",
+   "node": "WINDOW_4",
+   "level": 0,
+   "thin": "x",
+   "hinge": [
+    -0.125,
+    0.575,
+    -2.813
+   ],
+   "free": [
+    -0.125,
+    -1.688
+   ],
+   "size": [
+    1.125,
+    1.25
+   ],
+   "center": [
+    -0.125,
+    1.2,
+    -2.25
+   ]
+  },
+  {
+   "id": "window_5",
+   "node": "WINDOW_5",
+   "level": 0,
+   "thin": "x",
+   "hinge": [
+    0.912,
+    0.575,
+    -7.486
+   ],
+   "free": [
+    0.912,
+    -6.69
+   ],
+   "size": [
+    0.796,
+    1.25
+   ],
+   "center": [
+    0.912,
+    1.2,
+    -7.088
+   ]
+  },
+  {
+   "id": "window_6",
+   "node": "WINDOW_6",
+   "level": 0,
+   "thin": "z",
+   "hinge": [
+    3.938,
+    0.575,
+    -0.875
+   ],
+   "free": [
+    5.063,
+    -0.875
+   ],
+   "size": [
+    1.125,
+    1.25
+   ],
+   "center": [
+    4.5,
+    1.2,
+    -0.875
+   ]
+  },
+  {
+   "id": "window_7",
+   "node": "WINDOW_7",
+   "level": 0,
+   "thin": "x",
+   "hinge": [
+    -0.125,
+    0.575,
+    -5.313
+   ],
+   "free": [
+    -0.125,
+    -4.188
+   ],
+   "size": [
+    1.125,
+    1.25
+   ],
+   "center": [
+    -0.125,
+    1.2,
+    -4.75
+   ]
+  },
+  {
+   "id": "window_8",
+   "node": "WINDOW_8",
+   "level": 0,
+   "thin": "z",
+   "hinge": [
+    0.937,
+    0.575,
+    -0.875
+   ],
+   "free": [
+    2.063,
+    -0.875
+   ],
+   "size": [
+    1.125,
+    1.25
+   ],
+   "center": [
+    1.5,
+    1.2,
+    -0.875
+   ]
+  },
+  {
+   "id": "window_9",
+   "node": "WINDOW_9",
+   "level": 1,
+   "thin": "x",
+   "hinge": [
+    1.875,
+    4.1,
+    -9.032
+   ],
+   "free": [
+    1.875,
+    -7.907
+   ],
+   "size": [
+    1.125,
+    1
+   ],
+   "center": [
+    1.875,
+    4.6,
+    -8.469
+   ]
+  },
+  {
+   "id": "window_10",
+   "node": "WINDOW_10",
+   "level": 1,
+   "thin": "z",
+   "hinge": [
+    3.876,
+    4.1,
+    -2.875
+   ],
+   "free": [
+    5.001,
+    -2.875
+   ],
+   "size": [
+    1.125,
+    1
+   ],
+   "center": [
+    4.438,
+    4.6,
+    -2.875
+   ]
+  },
+  {
+   "id": "window_11",
+   "node": "WINDOW_11",
+   "level": 1,
+   "thin": "x",
+   "hinge": [
+    11.125,
+    3.575,
+    -8.812
+   ],
+   "free": [
+    11.125,
+    -7.687
+   ],
+   "size": [
+    1.125,
+    1.25
+   ],
+   "center": [
+    11.125,
+    4.2,
+    -8.25
+   ]
+  },
+  {
+   "id": "window_12",
+   "node": "WINDOW_12",
+   "level": 1,
+   "thin": "x",
+   "hinge": [
+    11.125,
+    3.575,
+    -5.313
+   ],
+   "free": [
+    11.125,
+    -4.188
+   ],
+   "size": [
+    1.125,
+    1.25
+   ],
+   "center": [
+    11.125,
+    4.2,
+    -4.75
+   ]
+  },
+  {
+   "id": "window_13",
+   "node": "WINDOW_13",
+   "level": 1,
+   "thin": "z",
+   "hinge": [
+    5.272,
+    3.575,
+    -10.125
+   ],
+   "free": [
+    6.397,
+    -10.125
+   ],
+   "size": [
+    1.125,
+    1.25
+   ],
+   "center": [
+    5.834,
+    4.2,
+    -10.125
+   ]
+  },
+  {
+   "id": "window_14",
+   "node": "WINDOW_14",
+   "level": 1,
+   "thin": "z",
+   "hinge": [
+    8.375,
+    3.575,
+    -2.875
+   ],
+   "free": [
+    9.5,
+    -2.875
+   ],
+   "size": [
+    1.125,
+    1.25
+   ],
+   "center": [
+    8.938,
+    4.2,
+    -2.875
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "id": "lamp_0",
+   "kind": "wall_lamp",
+   "level": 0,
+   "room": "Level_0_Garage",
+   "bbox": [
+    16.151,
+    1.452,
+    -3.578,
+    16.314,
+    1.662,
+    -3.477
+   ],
+   "extent": [
+    0.163,
+    0.209,
+    0.101
+   ],
+   "pos": [
+    16.033,
+    1.557,
+    -3.527
+   ]
+  },
+  {
+   "id": "lamp_1",
+   "kind": "wall_lamp",
+   "level": 0,
+   "room": "Level_0_Garage",
+   "bbox": [
+    16.151,
+    1.452,
+    -1.148,
+    16.314,
+    1.662,
+    -1.047
+   ],
+   "extent": [
+    0.163,
+    0.209,
+    0.101
+   ],
+   "pos": [
+    16.033,
+    1.557,
+    -1.097
+   ]
+  },
+  {
+   "id": "lamp_2",
+   "kind": "wall_lamp",
+   "level": 0,
+   "room": "Level_0_UpToBlock-01-00",
+   "bbox": [
+    3.862,
+    1.452,
+    -10.314,
+    3.963,
+    1.662,
+    -10.151
+   ],
+   "extent": [
+    0.101,
+    0.209,
+    0.163
+   ],
+   "pos": [
+    3.913,
+    1.557,
+    -10.033
+   ]
+  },
+  {
+   "id": "lamp_3",
+   "kind": "wall_lamp",
+   "level": 0,
+   "room": "Level_0_UpToBlock-01-00",
+   "bbox": [
+    6.152,
+    1.452,
+    -10.314,
+    6.253,
+    1.662,
+    -10.151
+   ],
+   "extent": [
+    0.101,
+    0.209,
+    0.163
+   ],
+   "pos": [
+    6.203,
+    1.557,
+    -10.033
+   ]
+  },
+  {
+   "id": "lamp_4",
+   "kind": "floor_lamp",
+   "level": 0,
+   "room": "Level_0_LivingDiningRoom",
+   "bbox": [
+    5.569,
+    0.004,
+    -1.815,
+    5.869,
+    1.729,
+    -1.155
+   ],
+   "extent": [
+    0.3,
+    1.725,
+    0.66
+   ],
+   "pos": [
+    5.719,
+    1.609,
+    -1.485
+   ]
+  },
+  {
+   "id": "lamp_5",
+   "kind": "floor_lamp",
+   "level": 0,
+   "room": "Level_0_LivingDiningRoom",
+   "bbox": [
+    0.155,
+    0.004,
+    -1.577,
+    0.815,
+    1.729,
+    -1.277
+   ],
+   "extent": [
+    0.66,
+    1.725,
+    0.3
+   ],
+   "pos": [
+    0.485,
+    1.609,
+    -1.427
+   ]
+  },
+  {
+   "id": "lamp_6",
+   "kind": "wall_lamp",
+   "level": 0,
+   "room": "Level_0_LivingDiningRoom",
+   "bbox": [
+    5.643,
+    1.902,
+    -1.314,
+    5.744,
+    2.112,
+    -1.151
+   ],
+   "extent": [
+    0.101,
+    0.209,
+    0.163
+   ],
+   "pos": [
+    5.694,
+    2.007,
+    -1.432
+   ]
+  },
+  {
+   "id": "lamp_7",
+   "kind": "wall_lamp",
+   "level": 0,
+   "room": "Level_0_LivingDiningRoom",
+   "bbox": [
+    7.252,
+    1.902,
+    -0.314,
+    7.353,
+    2.112,
+    -0.151
+   ],
+   "extent": [
+    0.101,
+    0.209,
+    0.163
+   ],
+   "pos": [
+    7.303,
+    2.007,
+    -0.432
+   ]
+  },
+  {
+   "id": "lamp_8",
+   "kind": "wall_lamp",
+   "level": 0,
+   "room": "Level_0_Garage",
+   "bbox": [
+    8.716,
+    1.902,
+    -0.314,
+    8.816,
+    2.112,
+    -0.151
+   ],
+   "extent": [
+    0.101,
+    0.209,
+    0.163
+   ],
+   "pos": [
+    8.966,
+    2.007,
+    -0.232
+   ]
+  },
+  {
+   "id": "lamp_9",
+   "kind": "ceiling_light_flat",
+   "level": 0,
+   "room": "Level_0_Garage",
+   "bbox": [
+    11.138,
+    2.415,
+    -2.445,
+    11.714,
+    2.5,
+    -1.845
+   ],
+   "extent": [
+    0.576,
+    0.085,
+    0.6
+   ],
+   "pos": [
+    11.426,
+    2.335,
+    -2.145
+   ]
+  },
+  {
+   "id": "lamp_10",
+   "kind": "wall_lamp",
+   "level": 0,
+   "room": "Level_0_UpToBlock-01-00",
+   "bbox": [
+    6.041,
+    1.902,
+    -5.55,
+    6.142,
+    2.112,
+    -5.387
+   ],
+   "extent": [
+    0.101,
+    0.209,
+    0.163
+   ],
+   "pos": [
+    6.091,
+    2.007,
+    -5.668
+   ]
+  },
+  {
+   "id": "lamp_11",
+   "kind": "sportlight",
+   "level": 0,
+   "room": "Level_0_UpToBlock-01-00",
+   "bbox": [
+    5.897,
+    2.445,
+    -7.197,
+    5.99,
+    2.507,
+    -7.106
+   ],
+   "extent": [
+    0.093,
+    0.062,
+    0.091
+   ],
+   "pos": [
+    5.944,
+    2.365,
+    -7.152
+   ]
+  },
+  {
+   "id": "lamp_12",
+   "kind": "sportlight",
+   "level": 0,
+   "room": "Level_0_Kitchen",
+   "bbox": [
+    8.785,
+    2.385,
+    -7.288,
+    8.876,
+    2.447,
+    -7.195
+   ],
+   "extent": [
+    0.091,
+    0.062,
+    0.093
+   ],
+   "pos": [
+    8.831,
+    2.305,
+    -7.242
+   ]
+  },
+  {
+   "id": "lamp_13",
+   "kind": "wall_lamp",
+   "level": 0,
+   "room": "Level_0_Kitchen",
+   "bbox": [
+    12.271,
+    1.902,
+    -3.854,
+    12.372,
+    2.112,
+    -3.691
+   ],
+   "extent": [
+    0.101,
+    0.209,
+    0.163
+   ],
+   "pos": [
+    12.322,
+    2.007,
+    -3.572
+   ]
+  },
+  {
+   "id": "lamp_14",
+   "kind": "ceiling_light_flat",
+   "level": 0,
+   "room": "Level_0_Kitchen",
+   "bbox": [
+    11.28,
+    2.415,
+    -5.548,
+    11.856,
+    2.5,
+    -4.948
+   ],
+   "extent": [
+    0.576,
+    0.085,
+    0.6
+   ],
+   "pos": [
+    11.568,
+    2.335,
+    -5.248
+   ]
+  },
+  {
+   "id": "lamp_15",
+   "kind": "sportlight",
+   "level": 1,
+   "room": "Level_1_DownToBlock-00-00",
+   "bbox": [
+    5.391,
+    5.445,
+    -7.197,
+    5.484,
+    5.507,
+    -7.106
+   ],
+   "extent": [
+    0.093,
+    0.062,
+    0.091
+   ],
+   "pos": [
+    5.438,
+    5.365,
+    -7.152
+   ]
+  },
+  {
+   "id": "lamp_16",
+   "kind": "wall_lamp",
+   "level": 1,
+   "room": "Level_1_DownToBlock-00-00",
+   "bbox": [
+    6.914,
+    4.902,
+    -5.55,
+    7.014,
+    5.112,
+    -5.387
+   ],
+   "extent": [
+    0.101,
+    0.209,
+    0.163
+   ],
+   "pos": [
+    7.164,
+    5.007,
+    -5.468
+   ]
+  },
+  {
+   "id": "lamp_17",
+   "kind": "ceiling_light_flat",
+   "level": 1,
+   "room": "Level_1_Bathroom",
+   "bbox": [
+    2.498,
+    5.388,
+    -8.617,
+    2.958,
+    5.498,
+    -8.157
+   ],
+   "extent": [
+    0.46,
+    0.11,
+    0.46
+   ],
+   "pos": [
+    2.728,
+    5.308,
+    -8.387
+   ]
+  },
+  {
+   "id": "lamp_18",
+   "kind": "wall_lamp",
+   "level": 1,
+   "room": "Level_1_Corridor",
+   "bbox": [
+    7.444,
+    4.902,
+    -3.314,
+    7.545,
+    5.112,
+    -3.151
+   ],
+   "extent": [
+    0.101,
+    0.209,
+    0.163
+   ],
+   "pos": [
+    7.495,
+    5.007,
+    -3.433
+   ]
+  },
+  {
+   "id": "lamp_19",
+   "kind": "sportlight",
+   "level": 1,
+   "room": "Level_1_Corridor",
+   "bbox": [
+    8.771,
+    5.445,
+    -6.002,
+    8.863,
+    5.507,
+    -5.911
+   ],
+   "extent": [
+    0.093,
+    0.062,
+    0.091
+   ],
+   "pos": [
+    8.817,
+    5.365,
+    -5.957
+   ]
+  }
+ ],
+ "hideSpots": [
+  {
+   "id": "diningtable_05_183x106_0",
+   "type": "table",
+   "level": 0,
+   "min": [
+    5.88,
+    0.033,
+    -3.635
+   ],
+   "max": [
+    6.788,
+    0.653,
+    -1.965
+   ],
+   "note": "under table"
+  },
+  {
+   "id": "diningtable_04_203x106_53",
+   "type": "table",
+   "level": 0,
+   "min": [
+    8.373,
+    0.011,
+    -8.181
+   ],
+   "max": [
+    9.281,
+    0.631,
+    -6.309
+   ],
+   "note": "under table"
+  },
+  {
+   "id": "bed_08_135x190_320",
+   "type": "bed",
+   "level": 1,
+   "min": [
+    2.131,
+    3.003,
+    -4.948
+   ],
+   "max": [
+    3.419,
+    4.096,
+    -3.005
+   ],
+   "note": "NO CLEARANCE UNDER THIS BED - needs a bed model with legs",
+   "blocked": true
+  }
+ ],
+ "rooms": [
+  {
+   "id": "Level_0_LivingDiningRoom",
+   "level": 0,
+   "min": [
+    0,
+    -10
+   ],
+   "max": [
+    7.768,
+    0
+   ],
+   "floorY": 0
+  },
+  {
+   "id": "Level_0_Garage",
+   "level": 0,
+   "min": [
+    7.768,
+    -3.54
+   ],
+   "max": [
+    16,
+    0
+   ],
+   "floorY": 0
+  },
+  {
+   "id": "Level_0_UpToBlock-01-00",
+   "level": 0,
+   "min": [
+    3.9,
+    -10
+   ],
+   "max": [
+    7.768,
+    -5.236
+   ],
+   "floorY": 0
+  },
+  {
+   "id": "Level_0_Kitchen",
+   "level": 0,
+   "min": [
+    7.768,
+    -10
+   ],
+   "max": [
+    16,
+    -3.54
+   ],
+   "floorY": 0
+  },
+  {
+   "id": "Level_1_DownToBlock-00-00",
+   "level": 1,
+   "min": [
+    3.9,
+    -10
+   ],
+   "max": [
+    7.768,
+    -5.236
+   ],
+   "floorY": 5.75
+  },
+  {
+   "id": "Level_1_Bathroom",
+   "level": 1,
+   "min": [
+    2,
+    -10
+   ],
+   "max": [
+    3.9,
+    -6.939
+   ],
+   "floorY": 3
+  },
+  {
+   "id": "Level_1_Corridor",
+   "level": 1,
+   "min": [
+    6.876,
+    -10
+   ],
+   "max": [
+    11,
+    -3
+   ],
+   "floorY": 3
+  },
+  {
+   "id": "Level_1_Bedroom",
+   "level": 1,
+   "min": [
+    2,
+    -6.939
+   ],
+   "max": [
+    6.876,
+    -3
+   ],
+   "floorY": 3
+  }
+ ],
+ "entryPoints": [
+  {
+   "type": "window",
+   "id": "window_0",
+   "pos": [
+    9.384,
+    1.1,
+    -10.125
+   ],
+   "level": 0,
+   "thin": "z",
+   "outward": [
+    0,
+    0,
+    -1
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_1",
+   "pos": [
+    16.125,
+    1.1,
+    -4.77
+   ],
+   "level": 0,
+   "thin": "x",
+   "outward": [
+    1,
+    0,
+    0
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_2",
+   "pos": [
+    13,
+    1.1,
+    -0.875
+   ],
+   "level": 0,
+   "thin": "z",
+   "outward": [
+    0,
+    0,
+    1
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_3",
+   "pos": [
+    12.569,
+    1.1,
+    -7.104
+   ],
+   "level": 0,
+   "thin": "z",
+   "outward": [
+    0,
+    0,
+    -1
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_4",
+   "pos": [
+    -0.125,
+    0.575,
+    -2.25
+   ],
+   "level": 0,
+   "thin": "x",
+   "outward": [
+    -1,
+    0,
+    0
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_5",
+   "pos": [
+    0.912,
+    0.575,
+    -7.088
+   ],
+   "level": 0,
+   "thin": "x",
+   "outward": [
+    -1,
+    0,
+    0
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_6",
+   "pos": [
+    4.5,
+    0.575,
+    -0.875
+   ],
+   "level": 0,
+   "thin": "z",
+   "outward": [
+    0,
+    0,
+    1
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_7",
+   "pos": [
+    -0.125,
+    0.575,
+    -4.75
+   ],
+   "level": 0,
+   "thin": "x",
+   "outward": [
+    -1,
+    0,
+    0
+   ],
+   "exterior": true
+  },
+  {
+   "type": "door",
+   "id": "front",
+   "pos": [
+    5.1,
+    0,
+    -9.9
+   ],
+   "level": 0,
+   "thin": "z",
+   "towardHouse": null,
+   "outward": [
+    0,
+    0,
+    -1
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_8",
+   "pos": [
+    1.5,
+    0.575,
+    -0.875
+   ],
+   "level": 0,
+   "thin": "z",
+   "outward": [
+    0,
+    0,
+    1
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_9",
+   "pos": [
+    1.875,
+    4.1,
+    -8.469
+   ],
+   "level": 1,
+   "thin": "x",
+   "outward": [
+    -1,
+    0,
+    0
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_10",
+   "pos": [
+    4.438,
+    4.1,
+    -2.875
+   ],
+   "level": 1,
+   "thin": "z",
+   "outward": [
+    0,
+    0,
+    1
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_11",
+   "pos": [
+    11.125,
+    3.575,
+    -8.25
+   ],
+   "level": 1,
+   "thin": "x",
+   "outward": [
+    1,
+    0,
+    0
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_12",
+   "pos": [
+    11.125,
+    3.575,
+    -4.75
+   ],
+   "level": 1,
+   "thin": "x",
+   "outward": [
+    1,
+    0,
+    0
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_13",
+   "pos": [
+    5.834,
+    3.575,
+    -10.125
+   ],
+   "level": 1,
+   "thin": "z",
+   "outward": [
+    0,
+    0,
+    -1
+   ],
+   "exterior": true
+  },
+  {
+   "type": "window",
+   "id": "window_14",
+   "pos": [
+    8.938,
+    3.575,
+    -2.875
+   ],
+   "level": 1,
+   "thin": "z",
+   "outward": [
+    0,
+    0,
+    1
+   ],
+   "exterior": true
+  }
+ ],
+ "spawn": {
+  "position": [
+   3.2,
+   0,
+   -4.4
+  ],
+  "yaw": 3.141592653589793,
+  "note": "living room, looking north (+Z)"
+ },
+ "stats": {
+  "sourceTriangles": 745796,
+  "triangles": 134561,
+  "approxDrawCalls": 68
+ }
+}

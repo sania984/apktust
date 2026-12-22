@@ -1,0 +1,7 @@
+{
+  "_readme": "Drop extra .glb models into this folder and list them here. null = not supplied yet.",
+  "flashlight": null,
+  "bed_with_legs": null,
+  "curtain": null,
+  "wardrobe": null
+}

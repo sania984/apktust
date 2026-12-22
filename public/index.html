@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>House Horror</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#10131c">
+<style>
+  html,body{margin:0;height:100%;background:#000;color:#cfd6e6;font-family:system-ui,Segoe UI,Arial,sans-serif;overflow:hidden}
+  canvas{display:block}
+  #overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(ellipse at center,#10131c 0%,#000 75%);z-index:10;text-align:center;padding:20px}
+  #overlay h1{font-size:clamp(28px,6vw,56px);letter-spacing:.35em;margin:0;color:#c9d3ea;text-shadow:0 0 18px #3b4a7a}
+  #overlay p{margin:0;max-width:560px;opacity:.75;line-height:1.5;font-size:15px}
+  #bar{width:min(420px,80vw);height:6px;background:#1b2030;border-radius:3px;overflow:hidden}
+  #bar i{display:block;height:100%;width:0;background:#8fa3d8;transition:width .15s}
+  .btns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  button{background:#1a2236;color:#dce4f7;border:1px solid #3a4a73;padding:14px 26px;font-size:16px;letter-spacing:.12em;border-radius:6px;cursor:pointer}
+  button:disabled{opacity:.35;cursor:default}
+  button:not(:disabled):hover{background:#24304d}
+  #hud{position:fixed;left:10px;top:10px;font:12px/1.5 ui-monospace,Consolas,monospace;color:#9fb0d8;white-space:pre;pointer-events:none;z-index:5;text-shadow:0 0 4px #000}
+  #prompt{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);padding:6px 14px;background:#0009;border:1px solid #3a4a73;border-radius:4px;font-size:15px;display:none;z-index:5;pointer-events:none}
+  #cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff6;z-index:5;pointer-events:none;display:none}
+  #help{position:fixed;right:10px;bottom:10px;font-size:12px;line-height:1.55;color:#9aa8cc;background:#0008;border:1px solid #2a3552;padding:8px 12px;border-radius:6px;z-index:5;display:none}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="overlay">
+  <h1>HOUSE HORROR</h1>
+  <p id="sub">STEP 1 &mdash; house &amp; environment</p>
+  <div id="bar"><i id="barfill"></i></div>
+  <p id="status">Loading house&hellip;</p>
+  <div class="btns">
+    <button id="btnVR" disabled>ENTER VR</button>
+    <button id="btnPC" disabled>PLAY ON PC</button>
+  </div>
+  <p style="font-size:13px;opacity:.55">VR (Quest): right trigger = open / close doors, windows, switch lamps &middot; left trigger = flashlight &middot; left stick = move (test only) &middot; right stick = turn</p>
+</div>
+<div id="hud"></div>
+<div id="cross"></div>
+<div id="prompt"></div>
+<div id="help">WASD move &middot; Shift sprint &middot; C crouch &middot; Mouse look<br>E / click: open door, window, switch lamp<br>F flashlight &middot; L all lamps on/off &middot; H hide this help</div>
+<script type="importmap">
+{ "imports": {
+  "three": "/vendor/three/three.module.js",
+  "three/addons/": "/vendor/three/addons/",
+  "three-mesh-bvh": "/vendor/three-mesh-bvh/index.module.js"
+} }
+</script>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>
