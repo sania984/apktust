@@ -1,7 +1,7 @@
 // HOUSE HORROR - Step 1 bootstrap
 import * as THREE from 'three';
 import { CFG, TEST, Q } from './config.js';
-import { buildEnvironment } from './environment.js';
+import { buildEnvironment, constrainForest } from './environment.js';
 import { loadWorld, pushOut, groundHeight } from './world.js';
 import { LightManager } from './lights.js';
 import { Interaction } from './interact.js';
@@ -45,6 +45,7 @@ async function boot() {
       monster: b => { if (!net.monsterHost && monster.ready) monster.receive(b); },
       monsterInteract: m => {
         const target=interaction.byId(m.id);
+        if (m.t==='monsterBreak') { if (target?.kind==='door') target.breakDoor(m.side); return; }
         if (target && target.kind===m.kind) {
           target.setOpen(m.open);
           if (m.t==='worldInteract' && net.monsterHost) monster.noise(target.center,.9);
@@ -52,6 +53,7 @@ async function boot() {
       }
     });
     monster.onInteract = (kind,id,open) => net.monsterInteract(kind,id,open);
+    monster.onBreak = (id,side) => net.monsterBreak(id,side);
     interaction.onAction = (pos,hit) => {
       if (net.monsterHost) monster.noise(pos,.9);
       if (hit.kind==='door' || hit.kind==='window') net.worldInteract(hit.kind,hit.target.id,hit.target.open);
@@ -96,7 +98,7 @@ async function boot() {
     let monsterNetTimer=0, wasHost=true;
     renderer.setAnimationLoop(() => {
       const dt = Math.min(clock.getDelta(), 0.1);
-      player.update(dt); interaction.update(dt); lights.update(dt);
+      player.update(dt); constrainForest(player.rig,player.headWorld(tmpO)); interaction.update(dt); lights.update(dt);
       const nowS = performance.now() / 1000; net.tick(dt, nowS, player.poseArray()); remotes.update(nowS);
       if (monster.ready) {
         const host=net.monsterHost;

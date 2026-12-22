@@ -1,6 +1,7 @@
-// Night environment: sky dome, stars, moon, fogged grass garden, gravel path. Everything is procedural (no extra downloads).
+// Night environment, forest and fence.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 
 function noiseCanvas(size, base, vary, speck) {
   const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
@@ -12,6 +13,120 @@ function noiseCanvas(size, base, vary, speck) {
   return c;
 }
 const tex = (canvas, rx, ry) => { const t = new THREE.CanvasTexture(canvas); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 2; return t; };
+
+export const FOREST = { x:8, z:-5, radius:22 };
+
+// Keep both desktop and tracked-head movement inside the forest fence.
+export function constrainForest(rig, head) {
+  const dx=head.x-FOREST.x, dz=head.z-FOREST.z, d=Math.hypot(dx,dz);
+  const limit=FOREST.radius-.3;
+  if (d>limit) { rig.position.x-=dx*(1-limit/d); rig.position.z-=dz*(1-limit/d); }
+}
+
+function buildForest(scene) {
+  let seed=28179;
+  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const group=new THREE.Group(); group.name='Forest'; scene.add(group);
+  const dummy=new THREE.Object3D(), up=new THREE.Vector3(0,1,0);
+  const posts=[], rails=[], trees=[];
+  function beam(list,a,b,width) {
+    const v=new THREE.Vector3().subVectors(b,a);
+    dummy.position.copy(a).addScaledVector(v,.5);
+    dummy.quaternion.setFromUnitVectors(up,v.clone().normalize());
+    dummy.scale.set(width,v.length(),width); dummy.updateMatrix(); list.push(dummy.matrix.clone());
+  }
+  function instance(parent,geo,mat,matrices) {
+    const mesh=new THREE.InstancedMesh(geo,mat,matrices.length);
+    matrices.forEach((m,i)=>mesh.setMatrixAt(i,m)); mesh.instanceMatrix.needsUpdate=true;
+    mesh.computeBoundingSphere(); parent.add(mesh);
+  }
+  for (let i=0;i<72;i++) {
+    const a=i/72*Math.PI*2, b=(i+1)/72*Math.PI*2;
+    const p=new THREE.Vector3(FOREST.x+Math.cos(a)*FOREST.radius,0,FOREST.z+Math.sin(a)*FOREST.radius);
+    const q=new THREE.Vector3(FOREST.x+Math.cos(b)*FOREST.radius,0,FOREST.z+Math.sin(b)*FOREST.radius);
+    beam(posts,p,p.clone().add(new THREE.Vector3(0,1.55,0)),.12);
+    for (const y of [.55,1.2]) beam(rails,p.clone().setY(y),q.clone().setY(y),.08);
+  }
+  const wood=new THREE.MeshStandardMaterial({color:0x302a22,roughness:1});
+  instance(group,new THREE.BoxGeometry(1,1,1),wood,posts);
+  instance(group,new THREE.BoxGeometry(1,1,1),wood,rails);
+  for (let i=0;i<440;i++) {
+    const a=rand()*Math.PI*2, r=Math.sqrt(15*15+rand()*(47*47-15*15));
+    const x=FOREST.x+Math.cos(a)*r,z=FOREST.z+Math.sin(a)*r;
+    if ((z< -9 && z> -28 && Math.abs(x-5.1)<2.3) || Math.abs(r-FOREST.radius)<1.5) continue;
+    trees.push({x,z,height:5+rand()*5,angle:rand()*Math.PI*2,variant:rand()<.5?0:1,width:.85+rand()*.3});
+  }
+  // The FBX contains two trees. Normalize each separately and batch by area for frustum culling.
+  const manager=new THREE.LoadingManager();
+  manager.setURLModifier(url=>/\.(png|jpe?g)(\?.*)?$/i.test(url) ? '/assets/forest/tree.png' : url);
+  Promise.all([
+    new FBXLoader(manager).loadAsync('/assets/forest/trees.fbx'),
+    new THREE.TextureLoader().loadAsync('/assets/forest/tree.png')
+  ]).then(([model,texture])=>{
+    texture.colorSpace=THREE.SRGBColorSpace;
+    model.updateMatrixWorld(true);
+    const geometries=[];
+    model.traverse(o=>{
+      if (!o.isMesh) return;
+      const geo=o.geometry.clone().applyMatrix4(o.matrixWorld);
+      geo.computeBoundingBox();
+      const box=geo.boundingBox, center=box.getCenter(new THREE.Vector3()), size=box.getSize(new THREE.Vector3());
+      if (!(size.y>0)) return;
+      geo.translate(-center.x,-box.min.y,-center.z); geo.scale(1/size.y,1/size.y,1/size.y);
+      geo.clearGroups(); geometries.push(geo);
+    });
+    if (!geometries.length) throw new Error('Tree model has no meshes');
+    const mat=new THREE.MeshStandardMaterial({map:texture,roughness:1,side:THREE.DoubleSide,alphaTest:.4});
+    const batches=new Map();
+    for (const t of trees) {
+      const variant=t.variant%geometries.length, key=[variant,Math.floor(t.x/12),Math.floor(t.z/12)].join('/');
+      if (!batches.has(key)) batches.set(key,{variant,matrices:[]});
+      dummy.position.set(t.x,-.04,t.z); dummy.rotation.set(0,t.angle,0);
+      dummy.scale.set(t.height*t.width,t.height,t.height*t.width); dummy.updateMatrix();
+      batches.get(key).matrices.push(dummy.matrix.clone());
+    }
+    for (const b of batches.values()) instance(group,geometries[b.variant],mat,b.matrices);
+  }).catch(error=>{
+    console.warn('Tree model could not load, using temporary trees',error);
+    buildFallbackForest(group);
+  });
+}
+
+function buildFallbackForest(scene) {
+  let seed=28179;
+  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const group=new THREE.Group(); group.name='Fallback trees'; scene.add(group);
+  const trunks=[], crowns=[], posts=[], rails=[];
+  const dummy=new THREE.Object3D(), up=new THREE.Vector3(0,1,0);
+  function beam(list,a,b,width) {
+    const v=new THREE.Vector3().subVectors(b,a);
+    dummy.position.copy(a).addScaledVector(v,.5);
+    dummy.quaternion.setFromUnitVectors(up,v.clone().normalize());
+    dummy.scale.set(width,v.length(),width); dummy.updateMatrix(); list.push(dummy.matrix.clone());
+  }
+  function instance(geo,mat,matrices) {
+    const mesh=new THREE.InstancedMesh(geo,mat,matrices.length);
+    matrices.forEach((m,i)=>mesh.setMatrixAt(i,m)); mesh.instanceMatrix.needsUpdate=true;
+    group.add(mesh);
+  }
+  for (let i=0;i<620;i++) {
+    const a=rand()*Math.PI*2, r=Math.sqrt(15*15+rand()*(47*47-15*15));
+    const x=FOREST.x+Math.cos(a)*r,z=FOREST.z+Math.sin(a)*r;
+    // Leave the front path clear and keep trunks off the fence.
+    if ((z< -9 && z> -28 && Math.abs(x-5.1)<2.3) || Math.abs(r-FOREST.radius)<.9) continue;
+    const h=5+rand()*5, w=.17+rand()*.22;
+    dummy.position.set(x,h*.5,z); dummy.rotation.set(0,rand()*6.28,0);
+    dummy.scale.set(w,h,w); dummy.updateMatrix(); trunks.push(dummy.matrix.clone());
+    for (let j=0;j<3;j++) {
+      dummy.position.set(x+(rand()-.5)*1.2,h*(.68+j*.14),z+(rand()-.5)*1.2);
+      dummy.rotation.set(rand()*.15,rand()*6.28,rand()*.15);
+      const s=(2-j*.35)*( .8+rand()*.35 );
+      dummy.scale.set(s,s*(.85+rand()*.4),s); dummy.updateMatrix(); crowns.push(dummy.matrix.clone());
+    }
+  }
+  instance(new THREE.CylinderGeometry(.7,1,1,6),new THREE.MeshStandardMaterial({color:0x30251d,roughness:1}),trunks);
+  instance(new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({color:0x14251a,roughness:1,flatShading:true}),crowns);
+}
 
 export function buildEnvironment(scene, renderer) {
   const NIGHT = new THREE.Color(0x060912);
@@ -58,5 +173,6 @@ export function buildEnvironment(scene, renderer) {
   const path = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 16), new THREE.MeshStandardMaterial({ map: tex(pc, 2, 20), roughness: 1, metalness: 0 }));
   path.rotation.x = -Math.PI / 2; path.position.set(5.1, -0.012, -20.5); path.name = 'path'; scene.add(path);
 
+  buildForest(scene);
   return { moonLight, sky, stars, ground };
 }

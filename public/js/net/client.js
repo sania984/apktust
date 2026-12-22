@@ -19,7 +19,7 @@ export class NetClient {
         let m; try { m = JSON.parse(ev.data); } catch { return; }
         if (m.t === 'welcome') { this.id = m.id; m.players.forEach((p) => this._join(p.id, p.name)); this.hooks.status && this.hooks.status('connected'); }
         else if (m.t === 'join') this._join(m.id, m.name); else if (m.t === 'leave') this._leave(m.id);
-        else if (m.t === 'monsterInteract' || m.t === 'worldInteract') this.hooks.monsterInteract?.(m);
+        else if (m.t === 'monsterInteract' || m.t === 'worldInteract' || m.t === 'monsterBreak') this.hooks.monsterInteract?.(m);
         return;
       }
       const dv = new DataView(ev.data); this.bytesIn += ev.data.byteLength; this.packetsIn++;
@@ -33,6 +33,9 @@ export class NetClient {
   sendMonster(buffer) { if (this.connected && this.monsterHost && this.ws.readyState === 1) this.ws.send(buffer); }
   monsterInteract(kind,id,open) {
     if (this.connected && this.monsterHost && this.ws.readyState === 1) this.ws.send(JSON.stringify({t:'monsterInteract',kind,id,open}));
+  }
+  monsterBreak(id,side) {
+    if (this.connected && this.monsterHost && this.ws.readyState === 1) this.ws.send(JSON.stringify({t:'monsterBreak',id,side}));
   }
   worldInteract(kind,id,open) {
     if (this.connected && this.ws.readyState === 1) this.ws.send(JSON.stringify({t:'worldInteract',kind,id,open}));

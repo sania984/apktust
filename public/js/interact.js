@@ -24,7 +24,7 @@ class Hinged {
 
 export class Door {
   constructor(root, meta) {
-    this.kind = 'door'; this.id = meta.id; this.name = meta.name; this.meta = meta; this.open = false;
+    this.kind = 'door'; this.id = meta.id; this.name = meta.name; this.meta = meta; this.open = false; this.broken = false;
     this.center = new THREE.Vector3(...meta.center); this.n = meta.thin === 'z' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
     this.leaves = meta.leaves.map((l, i) => new Hinged(root, `${meta.id}_${i}`, l.node, l.hinge, l.free, meta.id === 'front' ? 100 : 95));
     this.meshes = this.leaves.flatMap((l) => l.meshes); this.y0 = meta.leaves[0].hinge[1];
@@ -34,6 +34,7 @@ export class Door {
   }
   /** open away from the actor at `fromPos`, close if already open */
   toggle(fromPos) {
+    if (this.broken) return true;
     if (!this.open) {
       const side = Math.sign(this.n.x * (fromPos.x - this.center.x) + this.n.z * (fromPos.z - this.center.z)) || 1;
       this.setOpen(true, new THREE.Vector3(-side * this.n.x, 0, -side * this.n.z));
@@ -41,11 +42,18 @@ export class Door {
     return this.open;
   }
   setOpen(open, dir) {
+    if (this.broken && !open) return;
     this.open = open;
     for (const l of this.leaves) { if (open && dir) l.sign = swingSign(l.hinge, l.free, dir); l.target = open ? l.maxAngle : 0; }
   }
+  breakDoor(side=1) {
+    if (this.broken) return;
+    this.broken=true;
+    for (const l of this.leaves) l.maxAngle=THREE.MathUtils.degToRad(155);
+    this.setOpen(true,this.n.clone().multiplyScalar(-side));
+  }
   update(dt) { this.leaves.forEach((l) => l.update(dt)); }
-  prompt() { return this.open ? `Close ${this.name}` : `Open ${this.name}`; }
+  prompt() { return this.broken ? 'Broken door' : this.open ? `Close ${this.name}` : `Open ${this.name}`; }
   get blocking() { return this.leaves.some((l) => l.angle < l.maxAngle * 0.98); }
 }
 

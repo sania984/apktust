@@ -50,7 +50,29 @@ async function loadActor(index) {
     run: find(/run|chase/i) || fallback, search: find(/twitch|idle/i) || fallback };
   const bones = [];
   model.traverse(o => { if (o.isBone && /thigh|upleg|upperleg|upperarm|forearm/i.test(o.name)) bones.push({ bone:o, q:o.quaternion.clone(), side:/left|(^|[_.])l([_.]|$)/i.test(o.name) ? -1 : 1 }); });
-  return { root, model, mixer, anim, bones, active:null, phase:0 };
+  // Find leg joints on both named and generically named skeletons.
+  root.updateMatrixWorld(true);
+  const joints=[];
+  model.traverse(o=>{
+    if (!o.isBone) return;
+    const p=o.getWorldPosition(new THREE.Vector3());
+    joints.push({bone:o,p});
+  });
+  const legs=[];
+  for (const side of [-1,1]) for (const part of ['thigh','shin']) {
+    const pattern=part==='thigh' ? /thigh|upleg|upperleg/i : /shin|calf|lowerleg|leg_[lr]$/i;
+    const named=joints.filter(j=>pattern.test(j.bone.name) &&
+      (/left|right|[_.][lr]$/i.test(j.bone.name)) &&
+      ((/left|[_.]l$/i.test(j.bone.name) ? -1 : 1)===side));
+    const candidates=named.length ? named : joints.filter(j=>
+      j.p.x*side>0.015 && j.p.y>0.08 && j.p.y<spec.height*.7 &&
+      !/foot|toe|hand|arm|finger/i.test(j.bone.name));
+    const height=spec.height*(part==='thigh' ? .52 : .26);
+    candidates.sort((a,b)=>Math.abs(a.p.y-height)-Math.abs(b.p.y-height));
+    const bone=candidates[0]?.bone;
+    if (bone && !legs.some(l=>l.bone===bone)) legs.push({bone,side,part,base:null});
+  }
+  return { root, model, mixer, anim, bones, legs, active:null, phase:0 };
 }
 
 export class Monster {
@@ -62,6 +84,10 @@ export class Monster {
     this.elapsed=0; this.unseen=0; this.scan=0; this.targetId=null; this.history=new Map();
     this.windowGoal=null; this.searchIndex=0; this.ready=false; this.remote=false;
     this.cache=new Map(); this.ray=new THREE.Ray(); this.tmp=new THREE.Vector3();
+    this.plannedGoal=null; this.stuckTime=0; this.stuckCount=0; this.progressPos=new THREE.Vector3();
+    this.nav.doors=interaction.doors; this.steerSide=1;
+    this.detour=null; this.detourTime=0;
+    this.breakTime=0; this.breakTarget=null; this.breakSide=1; this.resumeState='patrol';
   }
   async getActor(i) {
     if (!this.cache.has(i)) this.cache.set(i, loadActor(i));
@@ -74,10 +100,26 @@ export class Monster {
       try { await this.useModel(1-i); } catch (err) { console.error('Both monster models failed', err); return; }
     }
     await this.nav.build();
-    const candidates=this.nav.nodes.filter(n => n.y < .25 && n.x > 0 && n.x < 16 && n.z > -10 && n.z < 0 && Math.hypot(n.x-3.2,n.z+4.4)>7);
-    const n=candidates[Math.floor(Math.random()*candidates.length)] || this.nav.nodes[0];
+    // Spawn outdoors, beyond the house footprint, and away from the player spawn.
+    const minX=Math.min(...this.world.meta.rooms.map(r=>r.min[0]));
+    const maxX=Math.max(...this.world.meta.rooms.map(r=>r.max[0]));
+    const minZ=Math.min(...this.world.meta.rooms.map(r=>r.min[1]));
+    const maxZ=Math.max(...this.world.meta.rooms.map(r=>r.max[1]));
+    const candidates=this.nav.nodes.filter(n => n.y < .25 &&
+      (n.x<minX-.6 || n.x>maxX+.6 || n.z<minZ-.6 || n.z>maxZ+.6) &&
+      Math.hypot(n.x-3.2,n.z+4.4)>7);
+    const n=candidates[Math.floor(Math.random()*candidates.length)];
     if (!n) return;
-    this.pos.set(n.x,n.y,n.z); this.ready=true; this.actor.root.visible=true; this.choosePatrol();
+    this.pos.set(n.x,n.y,n.z); this.ready=true; this.actor.root.visible=true;
+    const front=this.interaction.doors.find(d=>d.id==='front');
+    if (front) {
+      const inside=front.center.clone();
+      inside.y=0;
+      inside.addScaledVector(front.n,1.2);
+      // The front door is on the negative Z side of this house.
+      if (front.n.z) inside.z=front.center.z+1.2;
+      this.setGoal(inside,'patrol');
+    } else this.choosePatrol();
   }
   async useModel(i) {
     const actor=await this.getActor(i);
@@ -111,6 +153,8 @@ export class Monster {
   }
   setGoal(p, state) {
     this.goal=new THREE.Vector3(p.x,p.y,p.z); this.state=state; this.repath=0; this.route=[]; this.timer=0;
+    this.plannedGoal=null; this.stuckTime=0; this.stuckCount=0; this.progressPos.copy(this.pos);
+    this.detour=null; this.detourTime=0;
   }
   choosePatrol() {
     this.windowGoal=null;
@@ -176,27 +220,63 @@ export class Monster {
   update(dt, players) {
     if (!this.ready || !this.actor || this.remote) return;
     this.elapsed+=dt; this.scan+=dt; this.repath-=dt; this.noiseTime=Math.max(0,this.noiseTime-dt);
+    if (this.state==='break') {
+      this.breakTime+=dt;
+      if (this.breakTime>=5) {
+        this.breakTarget?.breakDoor(this.breakSide);
+        if (this.breakTarget) this.onBreak?.(this.breakTarget.id,this.breakSide);
+        this.breakTarget=null; this.state=this.resumeState; this.repath=0;
+      }
+      this.animate(dt,false);
+      return;
+    }
     if (this.scan>=.2) { const step=this.scan; this.scan=0; this.sense(players,step); }
     if (!this.goal) this.choosePatrol();
     if (this.repath<=0) {
-      this.route=this.nav.path(this.pos,this.goal);
-      this.repath=this.state==='chase' ? .65 : 2;
+      const moved=!this.plannedGoal || this.plannedGoal.distanceTo(this.goal)>.8;
+      if (moved || !this.route.length) {
+        this.route=this.nav.path(this.pos,this.goal);
+        this.plannedGoal=this.goal.clone();
+      }
+      this.repath=this.state==='chase' ? .7 : 3;
     }
     const next=this.route[0];
     let moving=false;
     if (next) {
       const dx=next.x-this.pos.x, dz=next.z-this.pos.z, d=Math.hypot(dx,dz);
-      if (d<.07) { this.pos.set(next.x,next.y,next.z); this.route.shift(); }
+      if (d<.10 && Math.abs(next.y-this.pos.y)<.2) { if (!this.detour) this.route.shift(); }
       else {
         const want=Math.atan2(dx,dz);
         this.yaw+=wrapAngle(want-this.yaw)*Math.min(1,dt*7);
         const speed=this.state==='chase' ? 3.1 : this.state==='investigate' ? 1.65 : 1.1;
-        const t=Math.min(1,speed*dt/d);
-        this.pos.x+=dx*t; this.pos.z+=dz*t; this.pos.y+=(next.y-this.pos.y)*t; moving=true;
+        const turn=Math.abs(wrapAngle(want-this.yaw));
+        const pace=speed*Math.max(.28,1-turn/Math.PI*.75);
+        const t=Math.min(1,pace*dt/Math.max(d,.001));
+        // Open a door before moving into its leaf.
         for (const door of this.interaction.doors) {
-          if (!door.open && Math.abs(door.center.y-this.pos.y-1)<1.2 && Math.hypot(door.center.x-this.pos.x,door.center.z-this.pos.z)<1.15) {
+          const ox=door.center.x-this.pos.x, oz=door.center.z-this.pos.z;
+          if (!door.open && Math.abs(door.center.y-this.pos.y-1)<1.2 &&
+              Math.hypot(ox,oz)<1.3 && ox*dx+oz*dz>0) {
+            // Each closed door encounter gives the monster an equal chance to kick or open it.
+            if (Math.random()<.5) {
+              this.breakSide=Math.sign(door.n.x*ox*-1+door.n.z*oz*-1)||1;
+              this.breakTarget=door; this.breakTime=0; this.resumeState=this.state; this.state='break';
+              this.yaw=Math.atan2(ox,oz); this.animate(dt,false); return;
+            }
             door.toggle(this.pos); this.onInteract?.('door',door.id,true);
           }
+        }
+        const y=this.pos.y+(next.y-this.pos.y)*t;
+        this.pos.set(this.pos.x+dx*t,y,this.pos.z+dz*t); moving=true;
+        this.stuckTime+=dt;
+        if (this.stuckTime>=1.8) {
+          const progress=this.pos.distanceTo(this.progressPos);
+          if (progress<.18) {
+            this.nav.avoidToward(this.pos,next);
+            this.route=[]; this.repath=0; this.stuckCount++;
+            if (this.stuckCount>=3 && this.state!=='chase') { this.choosePatrol(); }
+          } else this.stuckCount=0;
+          this.progressPos.copy(this.pos); this.stuckTime=0;
         }
       }
     } else if (this.goal && Math.hypot(this.goal.x-this.pos.x,this.goal.z-this.pos.z)<1.25) {
@@ -225,14 +305,14 @@ export class Monster {
     }
   }
   packet() {
-    const states=['patrol','window','investigate','search','chase'];
+    const states=['patrol','window','investigate','search','chase','break'];
     const b=new ArrayBuffer(19), v=new DataView(b);
     v.setUint8(0,3); [this.pos.x,this.pos.y,this.pos.z,this.yaw].forEach((x,i)=>v.setFloat32(1+i*4,x,true));
     v.setUint8(17,Math.max(0,states.indexOf(this.state))); v.setUint8(18,Math.max(0,this.modelIndex));
     return b;
   }
   async receive(buffer) {
-    const v=new DataView(buffer), states=['patrol','window','investigate','search','chase'];
+    const v=new DataView(buffer), states=['patrol','window','investigate','search','chase','break'];
     if (v.byteLength!==19 || v.getUint8(0)!==4) return;
     const vals=[1,5,9,13].map(i=>v.getFloat32(i,true)), index=v.getUint8(18);
     if (!vals.every(Number.isFinite) || index>=MODELS.length) return;
@@ -247,7 +327,10 @@ export class Monster {
     const t=this.remoteTarget, moving=this.pos.distanceTo(t.pos)>.04;
     if (this.pos.distanceTo(t.pos)>4) this.pos.copy(t.pos);
     else this.pos.lerp(t.pos,Math.min(1,dt*10));
-    this.yaw+=wrapAngle(t.yaw-this.yaw)*Math.min(1,dt*10); this.state=t.state;
+    this.yaw+=wrapAngle(t.yaw-this.yaw)*Math.min(1,dt*10);
+    if (this.state!==t.state) this.breakTime=0;
+    this.state=t.state;
+    if (this.state==='break') this.breakTime+=dt;
     this.animate(dt,moving);
   }
   animate(dt,moving) {
@@ -258,15 +341,27 @@ export class Monster {
       action.reset().fadeIn(.25).play(); a.active=action;
     }
     if (action) action.timeScale = a.anim.idle===a.anim.walk ? (moving ? (this.state==='chase' ? 1.35 : 1) : .18) : 1;
+    for (const l of a.legs) if (l.base) l.bone.quaternion.copy(l.base);
     a.mixer.update(dt); a.phase+=dt*(this.state==='chase' ? 11 : 6);
-    if (!a.anim.walk) {
-      for (const b of a.bones) {
-        b.bone.quaternion.copy(b.q);
-        if (moving) b.bone.rotateX(Math.sin(a.phase)*b.side*.35);
-      }
-    }
     a.root.position.copy(this.pos);
     a.root.position.y+=moving ? Math.abs(Math.sin(a.phase))*.025 : 0;
-    a.root.rotation.set(this.state==='search' ? .32 : this.state==='window' && !moving ? .16+Math.min(this.timer,2)*.12 : moving ? Math.sin(a.phase)*.035 : Math.sin(a.phase*.25)*.018,this.yaw,0,'YXZ');
+    const kicking=this.state==='break';
+    const kickPhase=kicking ? (this.breakTime*0.8)%1 : 0;
+    const kick=kicking ? Math.pow(Math.max(0,Math.sin(kickPhase*Math.PI)),3) : 0;
+    a.root.rotation.set(kicking ? -.12+kick*.25 : this.state==='search' ? .32 : this.state==='window' && !moving ? .16+Math.min(this.timer,2)*.12 : moving ? Math.sin(a.phase)*.045 : Math.sin(a.phase*.25)*.018,this.yaw,0,'YXZ');
+    // Add a restrained gait to the animated clips, and four forward kicks over five seconds.
+    for (const l of a.legs) {
+      l.base=l.bone.quaternion.clone();
+      const wave=Math.sin(a.phase)*l.side;
+      const procedural=!a.anim.walk || a.anim.walk===a.anim.idle;
+      const angle=kicking ? (l.side===1 ? kick*(l.part==='thigh' ? -1.25 : .48) : 0)
+        : moving ? (l.part==='thigh' ? -wave*(procedural ? .55 : .18)
+          : Math.max(0,wave)*(procedural ? .42 : .12)) : 0;
+      if (!angle) continue;
+      const axis=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));
+      const q=l.bone.getWorldQuaternion(new THREE.Quaternion()).invert();
+      axis.applyQuaternion(q).normalize();
+      l.bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis,angle));
+    }
   }
 }
