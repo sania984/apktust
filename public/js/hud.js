@@ -21,7 +21,7 @@ export class Hud {
     this.fps = this.frames / this.acc; this.acc = 0; this.frames = 0;
     const info = this.renderer.info, xr = this.renderer.xr.isPresenting, k = xr ? 2 : 1;
     const p = this.player.rig.position, on = this.lights.fixtures.filter((f) => f.on).length;
-    const lines = [...(this.roundStatus ? [this.roundStatus] : []), ...(this.survivalStatus ? this.survivalStatus.split('   ') : []), `FPS ${this.fps.toFixed(0)}`];
+    const lines = [...(this.roundStatus ? [this.roundStatus] : []), ...(this.scareStatus ? [this.scareStatus] : []), ...(this.survivalStatus ? this.survivalStatus.split('   ') : []), `FPS ${this.fps.toFixed(0)}`];
     this.text = lines.join('\n'); this.el.textContent = this.text;
     const g = this.ctx; g.fillStyle = 'rgba(5,8,16,.82)'; g.fillRect(0, 0, 320, 250); g.strokeStyle = '#3a4a73'; g.strokeRect(1, 1, 318, 248);
     g.fillStyle = '#b8c6ee'; g.font = '18px monospace'; lines.forEach((l, i) => g.fillText(l, 14, 26 + i * 30)); this.tex.needsUpdate = true;

@@ -36,12 +36,15 @@ export class LobbyStation {
     shadow.rotation.x=-Math.PI/2;shadow.castShadow=false;
     this.frame=new THREE.Group();this.frame.scale.setScalar(.17);this.group.add(this.frame);
     new GLTFLoader().loadAsync('/assets/lobby/computer.glb').then(g=>{
-      const model=g.scene;model.position.set(-.8361,1.546,.005);this.frame.add(model);
+      const model=g.scene;model.position.set(-1.1861,1.546,.005);this.frame.add(model);
       const body=new THREE.MeshStandardMaterial({color:0x20262d,roughness:.42,metalness:.42});
       const keys=new THREE.MeshStandardMaterial({color:0x424b56,roughness:.66});
       const letters=new THREE.MeshStandardMaterial({color:0xbcd1df,emissive:0x26394b,emissiveIntensity:.22});
       const screen=new THREE.MeshStandardMaterial({color:0x101b26,emissive:0x102638,emissiveIntensity:.35});
       model.traverse(o=>{
+        // Bring the keyboard and its legends forward from the monitor stand so
+        // they stay clear and reachable from the Quest lobby position.
+        if (/^(?:keyboard|[A-Z]|ENTER(?:\.001)?|Text(?:\.\d+)?)$/.test(o.name)) o.position.x-=1.05;
         if(!o.isMesh)return;
         if(/^Monitor|^Screens__/.test(o.name)) {o.visible=false;return;}
         const n=o.name, key=n.match(/^([A-Z])__\d+$/)?.[1];
@@ -52,16 +55,16 @@ export class LobbyStation {
     }).catch(e=>console.warn('Computer model could not load',e));
     const bezel=new THREE.Mesh(new THREE.BoxGeometry(.09,.62,1),new THREE.MeshStandardMaterial({color:0x111820,roughness:.38,metalness:.3}));
     bezel.position.set(0,.49,-.08);this.group.add(bezel);
-    this.canvas=document.createElement('canvas');this.canvas.width=1024;this.canvas.height=600;
-    this.ctx=this.canvas.getContext('2d');this.texture=new THREE.CanvasTexture(this.canvas);
-    this.texture.colorSpace=THREE.SRGBColorSpace;this.texture.anisotropy=4;
+    this.canvas=document.createElement('canvas');this.canvas.width=512;this.canvas.height=300;
+    this.ctx=this.canvas.getContext('2d');this.ctx.imageSmoothingEnabled=false;this.ctx.scale(.5,.5);this.texture=new THREE.CanvasTexture(this.canvas);
+    this.texture.colorSpace=THREE.SRGBColorSpace;this.texture.magFilter=THREE.NearestFilter;this.texture.minFilter=THREE.NearestFilter;this.texture.anisotropy=1;
     this.screen=new THREE.Mesh(new THREE.PlaneGeometry(.90,.52),new THREE.MeshBasicMaterial({map:this.texture,toneMapped:false}));
     this.screen.rotation.y=-Math.PI/2;this.screen.position.set(-.047,.49,-.08);this.group.add(this.screen);this.targets.push(this.screen);
     const stem=new THREE.Mesh(new THREE.BoxGeometry(.075,.20,.09),new THREE.MeshStandardMaterial({color:0x29323d,roughness:.4,metalness:.35}));
     stem.position.set(.01,.13,-.08);this.group.add(stem);
     const base=new THREE.Mesh(new THREE.BoxGeometry(.39,.035,.28),new THREE.MeshStandardMaterial({color:0x343e48,roughness:.48,metalness:.4}));
     base.position.set(.01,.025,-.08);this.group.add(base);
-    const glow=new THREE.PointLight(0x64baff,2.4,3.5,2);glow.position.set(0,.43,.05);this.group.add(glow);this.glow=glow;
+    const glow=new THREE.PointLight(0x66ff55,1.5,3.5,2);glow.position.set(0,.43,.05);this.group.add(glow);this.glow=glow;
     const lamp=new THREE.SpotLight(0xffd5a2,24,5,Math.PI/3,.8,2);
     lamp.position.set(1,2.25,.7);lamp.target.position.set(0,.1,0);
     lamp.castShadow=true;lamp.shadow.mapSize.set(512,512);lamp.shadow.bias=-.0005;
@@ -103,7 +106,7 @@ export class LobbyStation {
     this.setView(false);this.draw();
   }
   setView(vr) {
-    this.player.enabled=false;this.player.needsPlace=false;
+    this.player.enabled=!!vr;this.player.needsPlace=false;
     this.player.rig.position.copy(VIEW);this.player.rig.rotation.set(0,VIEW_YAW,0);
     this.player.yaw=VIEW_YAW;this.player.pitch=-.25;
     if(!vr) {this.camera.position.set(0,1.62,0);this.camera.rotation.set(-.25,0,0);}
@@ -160,41 +163,44 @@ export class LobbyStation {
   settingButtons() {return {pixels:[34,110,956,85],effects:[34,220,956,85],mic:[34,330,956,85],back:[34,510,250,62]};}
   draw() {
     const c=this.ctx,w=1024,h=600,state=this.callbacks.state();
-    const bg=c.createLinearGradient(0,0,w,h);bg.addColorStop(0,'#0c1d29');bg.addColorStop(1,'#070e18');c.fillStyle=bg;c.fillRect(0,0,w,h);
-    c.fillStyle='#58c9e2';c.fillRect(0,0,8,h);
-    const text=(s,x,y,size=26,color='#d3e5ef',bold=false)=>{
-      c.fillStyle=color;c.font=(bold?'bold ':'')+size+'px '+(bold?'system-ui':'monospace');c.fillText(String(s).slice(0,65),x,y);
+    const bg=c.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#062906');bg.addColorStop(.5,'#004000');bg.addColorStop(1,'#002800');c.fillStyle=bg;c.fillRect(0,0,w,h);
+    c.strokeStyle='#0b5811';c.lineWidth=4;c.strokeRect(8,8,w-16,h-16);
+    c.fillStyle='rgba(0,0,0,.18)';c.fillRect(16,16,w-32,h-32);
+    const text=(s,x,y,size=26,color='#b5ff9b',bold=false)=>{
+      c.fillStyle=color;c.font=(bold?'bold ':'')+size+'px monospace';c.shadowColor=color;c.shadowBlur=bold?5:2;c.fillText(String(s).slice(0,78),x,y);c.shadowBlur=0;
     };
     const box=(r,label,sub='',selected=false)=>{
-      const [x,y,b,h]=r;c.fillStyle=selected?'#214359':'#142838';c.fillRect(x,y,b,h);
-      c.strokeStyle=selected?'#74e1f2':'#365166';c.lineWidth=2;c.strokeRect(x,y,b,h);
-      text(label,x+14,y+(sub?32:Math.min(h-14,42)),24,selected?'#aaf1ff':'#d7eaf5',true);
-      if(sub)text(sub,x+14,y+h-15,19,'#8db3c5');
+      const [x,y,b,h]=r;
+      if(selected){c.fillStyle='rgba(168,255,128,.12)';c.fillRect(x,y,b,h);c.fillStyle='#d5ffbd';c.fillRect(x,y,5,h);}
+      text((selected?'> ':'  ')+label,x+14,y+(sub?32:Math.min(h-14,42)),24,selected?'#e1ffd2':'#9be88c',selected);
+      if(sub)text(sub,x+14,y+h-15,19,'#70bd69');
     };
-    text('HOUSE HORROR  /  TERMINAL 01',34,55,30,'#b8ebfa',true);
+    text('HOUSE HORROR  /  ROOM TERMINAL',34,55,30,'#d9ffd0',true);
     if(this.page==='lobby') {
-      box(BUTTONS.name,'PLAYER NAME',this.name||'Select to type',this.field==='name');
-      box(BUTTONS.code,'PRIVATE CODE',this.code||'8 characters',this.field==='code');
-      for(const [id,label] of Object.entries({create:'CREATE',join:'JOIN',public:'PUBLIC',ready:state.ready?'READY ON':'READY',start:'START',shop:'SHOP',settings:'SETTINGS'}))box(BUTTONS[id],label,'',id==='ready'&&state.ready);
-      text(state.lobby?'Private: '+state.lobby:'Public lobby',34,521,23,'#78d8e8');
-      text((state.players||'Connecting').slice(0,65),34,551,20,'#a8c4d2');
-      text(this.message||'Point with the right controller and trigger a key, or type on your keyboard',34,581,18,'#a0afbd');
+      text('ROOM < '+(state.lobby?'PRIVATE '+state.lobby:'PUBLIC'),34,88,24,'#a2ef91',true);
+      box(BUTTONS.name,'NAME <',this.name?'ENTERED NEW NAME: '+this.name:'PRESS ENTER TO CHANGE YOUR NAME',this.field==='name');
+      box(BUTTONS.code,'CODE <',this.code||'ENTER AN 8-CHARACTER PRIVATE CODE',this.field==='code');
+      for(const [id,label] of Object.entries({create:'CREATE PRIVATE ROOM',join:'JOIN ROOM',public:'PUBLIC ROOM',ready:state.ready?'READY: YES':'READY: NO',start:'START ROUND',shop:'SHOP',settings:'SETTINGS'}))box(BUTTONS[id],label,'',id==='ready'&&state.ready);
+      text('CURRENT NAME: '+(this.name||'APE'),34,510,21,'#d5ffd0',true);
+      text((state.players||'CONNECTING').toUpperCase().slice(0,65),34,548,19,'#8bdd7a');
+      text(this.message||'PRESS ENTER TO SWITCH FIELD   /   POINT AND TRIGGER TO SELECT',34,580,16,'#70bd69');
     } else if(this.page==='shop') {
       const buttons=this.shopButtons();
       for(const [action,r] of Object.entries(buttons)) {
         if(action.startsWith('item:')) {
           const item=COSMETICS.find(i=>i.id===action.slice(5)),img=this.icons.get(item.id);
-          box(r,item.name,state.owned.has(item.id)?'Owned':'Buy: '+ITEM_PRICES[item.id]+' coins');
+          box(r,item.name.toUpperCase(),state.owned.has(item.id)?'OWNED':'BUY: '+ITEM_PRICES[item.id]+' COINS');
           if(img?.complete&&img.naturalWidth)c.drawImage(img,r[0]+r[2]-84,r[1]+5,74,74);
-        } else box(r,action.toUpperCase());
+        } else box(r,'< '+action.toUpperCase()+' >');
       }
-      text('Coins: '+state.coins+'   Page '+(this.shopPage+1),34,88,22,'#78d8e8');
+      text('COINS: '+state.coins+'   PAGE '+(this.shopPage+1),34,88,22,'#a2ef91',true);
     } else {
       const b=this.settingButtons();
       box(b.pixels,'PIXELS: '+(state.pixels?'ON':'OFF'));box(b.effects,'REDUCED EFFECTS: '+(state.reduced?'ON':'OFF'));
-      box(b.mic,'MICROPHONE: '+(state.mic?'ON':'OFF'));box(b.back,'BACK');
+      box(b.mic,'MICROPHONE: '+(state.mic?'ON':'OFF'));box(b.back,'< BACK');
     }
-    c.fillStyle='rgba(0,0,0,.08)';for(let y=0;y<h;y+=4)c.fillRect(0,y,w,1);
+    c.fillStyle='rgba(0,0,0,.12)';for(let y=0;y<h;y+=5)c.fillRect(0,y,w,1);
+    const vignette=c.createRadialGradient(w/2,h/2,h*.2,w/2,h/2,h*.8);vignette.addColorStop(0,'rgba(0,0,0,0)');vignette.addColorStop(1,'rgba(0,0,0,.32)');c.fillStyle=vignette;c.fillRect(0,0,w,h);
     this.texture.needsUpdate=true;
   }
   update(now) {if(this.active && now>=this.nextDraw){this.nextDraw=now+.5;this.draw();}}

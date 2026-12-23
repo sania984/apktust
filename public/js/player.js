@@ -16,7 +16,8 @@ export class Player {
     this.yaw = 0; this.pitch = 0; this.vy = 0; this.eye = CFG.eye; this.crouch = false; this.sprint = false;
     this.keys = new Set(); this.locked = false; this.snapCooldown = 0; this.enabled = true;
     this.hands = {};              // 'left' | 'right' -> { ctrl, grip, src }
-    this.onSelect = null; this.onConnected = null; this.onKey = null;
+    this.handPositions = { left: new THREE.Vector3(), right: new THREE.Vector3() };
+    this.onSelect = null; this.onRelease = null; this.onConnected = null; this.onKey = null;
     const factory = new XRControllerModelFactory();
     for (let i = 0; i < 2; i++) {
       const ctrl = renderer.xr.getController(i), grip = renderer.xr.getControllerGrip(i);
@@ -30,6 +31,7 @@ export class Player {
       });
       ctrl.addEventListener('disconnected', () => { for (const h of Object.keys(this.hands)) if (this.hands[h].ctrl === ctrl) delete this.hands[h]; });
       ctrl.addEventListener('selectstart', () => { for (const h of Object.keys(this.hands)) if (this.hands[h].ctrl === ctrl) this.onSelect && this.onSelect(h, ctrl); });
+      ctrl.addEventListener('selectend', () => { for (const h of Object.keys(this.hands)) if (this.hands[h].ctrl === ctrl) this.onRelease && this.onRelease(h, ctrl); });
       this.rig.add(ctrl, grip);
     }
     // Step 2: Gorilla Tag locomotion + our own ape arms
@@ -67,8 +69,19 @@ export class Player {
     if (xr) this._readTurn(dt);
     if (this.needsPlace) { loco.placeHead(this.spawn.x, this.spawn.y, this.spawn.z, 1.0); this.needsPlace = false; }
     const input = {};
+    // WebXR controller groups are tracked in scene/world space. Locomotion works in
+    // rig space, so convert the real grip pose instead of reading grip.position,
+    // which is only relative to its current parent.
+    this.rig.updateMatrixWorld(true);
     for (const side of ['left', 'right']) {
-      if (xr) { const h = this.hands[side]; input[side] = h && h.grip.visible ? { pos: h.grip.position } : null; }
+      if (xr) {
+        const h = this.hands[side];
+        if (h && h.grip.visible) {
+          const pos = h.grip.getWorldPosition(this.handPositions[side]);
+          this.rig.worldToLocal(pos);
+          input[side] = { pos };
+        } else input[side] = null;
+      }
       else input[side] = this.fakeHands[side] ? { pos: this.fakeHands[side] } : null;
     }
     loco.update(dt, input);

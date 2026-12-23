@@ -14,15 +14,20 @@ export class PowerRound {
       this.on=false; this.progress=0; this.sessions.clear(); this.emit(this.snapshot());
     }
   }
-  start(id,pose,now) {
+  start(id,pose,now,mode='timing') {
     if (this.on || !nearGenerator(pose)) return null;
-    const s={start:now,target:.52+this.random()*.28};
+    mode=mode==='wires'?'wires':'timing';
+    const s={start:now,target:.52+this.random()*.28,mode,connected:new Set()};
+    if (mode==='wires') {
+      s.wires=[0,1,2,3];
+      for(let i=3;i>0;i--) {const j=Math.floor(this.random()*(i+1));[s.wires[i],s.wires[j]]=[s.wires[j],s.wires[i]];}
+    }
     this.sessions.set(id,s);
-    return {t:'powerChallenge',target:s.target,period:PERIOD};
+    return {t:'powerChallenge',mode:s.mode,target:s.target,period:PERIOD,wires:s.wires};
   }
   hit(id,pose,now) {
     const s=this.sessions.get(id);
-    if (!s || this.on || !nearGenerator(pose) || now-s.start>15000) return null;
+    if (!s || s.mode!=='timing' || this.on || !nearGenerator(pose) || now-s.start>15000) return null;
     this.sessions.delete(id);
     const phase=phaseAt(now-s.start);
     const success=Math.abs(phase-s.target)<=.12;
@@ -30,5 +35,19 @@ export class PowerRound {
     if (this.progress===3) {this.on=true; this.schedule(now);}
     this.emit(this.snapshot());
     return {t:'powerResult',success,complete:this.on,progress:this.progress};
+  }
+  wire(id,pose,from,to,now) {
+    const s=this.sessions.get(id);
+    if (!s || s.mode!=='wires' || this.on || !nearGenerator(pose) || now-s.start>45000 ||
+        !Number.isInteger(from) || !Number.isInteger(to) || from<0 || from>3 || to<0 || to>3) return null;
+    const correct=s.wires[from]===to;
+    if (correct) s.connected.add(from); else s.connected.clear();
+    const complete=s.connected.size===4;
+    if (complete) {
+      this.sessions.delete(id); this.progress=Math.min(3,this.progress+1);
+      if (this.progress===3) {this.on=true;this.schedule(now);}
+      this.emit(this.snapshot());
+    }
+    return {t:'powerWireResult',correct,connected:[...s.connected],complete,progress:this.progress};
   }
 }

@@ -47,6 +47,37 @@ export class Door {
     this.open = open;
     for (const l of this.leaves) { if (open && dir) l.sign = swingSign(l.hinge, l.free, dir); l.target = open ? l.maxAngle : 0; }
   }
+  grabAt(point) {
+    if (this.broken || this.barricaded || point.y < this.y0 + .45 || point.y > this.y0 + 1.8) return null;
+    let best = null;
+    this.leaves.forEach((leaf, index) => {
+      const s = leaf.segment(), hx = s.ax + (s.bx - s.ax) * .86, hz = s.az + (s.bz - s.az) * .86;
+      const dist = Math.hypot(point.x - hx, point.z - hz);
+      if (dist < .42 && (!best || dist < best.dist)) best = { door:this, leaf, index, dist };
+    });
+    if (best) {
+      const away = point.clone().sub(this.center); away.y = 0;
+      best.leaf.sign = swingSign(best.leaf.hinge, best.leaf.free, away);
+    }
+    return best;
+  }
+  drag(grab, point) {
+    const leaf = grab?.leaf;
+    if (!leaf || this.broken || this.barricaded) return;
+    const hx = leaf.hinge[0], hz = leaf.hinge[2], fx = leaf.free[0] - hx, fz = leaf.free[1] - hz;
+    const dx = point.x - hx, dz = point.z - hz;
+    const dot = fx * dx + fz * dz, cross = fx * dz - fz * dx;
+    const amount = THREE.MathUtils.clamp(Math.atan2(-cross, dot) * leaf.sign, 0, leaf.maxAngle);
+    const ratio = amount / Math.max(.001, leaf.maxAngle);
+    for (const l of this.leaves) l.target = l.maxAngle * ratio;
+    this.open = ratio > .08;
+  }
+  releaseGrab(grab) {
+    if (!grab || this.broken || this.barricaded) return false;
+    const ratio = grab.leaf.target / Math.max(.001, grab.leaf.maxAngle);
+    this.setOpen(ratio > .22);
+    return this.open;
+  }
   breakDoor(side=1) {
     this.barricaded=false;
     if (this.broken) return;
@@ -112,6 +143,16 @@ export class Interaction {
     this.pickables = [...this.doors, ...this.windows];
   }
   byId(id) { return this.doors.find((d) => d.id === id) || this.windows.find((w) => w.id === id); }
+  grabDoor(point) {
+    let best = null;
+    for (const door of this.doors) {
+      const grab = door.grabAt(point);
+      if (grab && (!best || grab.dist < best.dist)) best = grab;
+    }
+    return best;
+  }
+  dragDoor(grab, point) { grab?.door.drag(grab, point); }
+  releaseDoor(grab) { return grab?.door.releaseGrab(grab) ?? false; }
   /** Best interactable along a ray: {kind, target, dist} | null */
   pick(origin, direction, maxDist) {
     const ray = new THREE.Ray(origin.clone(), direction.clone().normalize());

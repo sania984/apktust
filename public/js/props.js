@@ -37,6 +37,7 @@ export class Props {
     this.group=new THREE.Group(); this.group.name='House props'; scene.add(this.group);
     this.hammers=new THREE.Group(); this.boards=new THREE.Group(); this.group.add(this.hammers,this.boards);
     this.gear=[]; this.barricades=[]; this.equipped=false; this.templates={}; this.held=new THREE.Group();
+    this.lastHand=null; this.lastSwing=0;
     this.held.visible=false; this.scene.add(this.held); this.offline();
     this.load().catch(e=>console.warn('Props failed to load',e));
   }
@@ -123,6 +124,10 @@ export class Props {
     }
   }
   toggle() { if (this.mine?.held && this.mine.uses) this.equipped=!this.equipped; }
+  nearHammer(point, radius=.62) {
+    if (!this.mine || this.mine.held || !point) return false;
+    return point.distanceTo(new THREE.Vector3(...HAMMER_SLOTS[this.mine.slot])) <= radius;
+  }
   pick(origin,dir,reach) {
     if (this.mine && !this.mine.held) {
       const p=new THREE.Vector3(...HAMMER_SLOTS[this.mine.slot]), ray=new THREE.Ray(origin,dir);
@@ -149,7 +154,7 @@ export class Props {
       return 'Barricade ('+this.mine.uses+' uses left)';
     return null;
   }
-  updateHeld(camera,hand) {
+  updateHeld(camera,hand,dt=1/72) {
     const t=performance.now()/1000;
     if (this.tvCanvas && (!this.nextTV || t>=this.nextTV)) {
       this.nextTV=t+.15;
@@ -169,7 +174,19 @@ export class Props {
     const parent=hand?.ctrl || camera;
     if (this.held.parent!==parent) parent.add(this.held);
     this.held.visible=!!(this.equipped && this.mine?.uses);
-    if (hand) { this.held.position.set(0,-.03,-.12); this.held.rotation.set(0,0,0); }
+    if (hand) {
+      this.held.position.set(0,-.03,-.12); this.held.rotation.set(0,0,0);
+      const point=hand.ctrl.getWorldPosition(new THREE.Vector3());
+      if (this.equipped && this.lastHand && dt>0) {
+        const velocity=point.clone().sub(this.lastHand), speed=velocity.length()/dt;
+        if (speed>2.35 && t-this.lastSwing>.65) {
+          const dir=velocity.normalize(), hit=this.interaction.pick(this.lastHand,dir,Math.min(1.35,speed*dt+.35));
+          if (hit && ['door','window'].includes(hit.kind) && this.activate(hit)) { this.lastSwing=t; this.onSwing?.(hit); }
+        }
+      }
+      this.lastHand=point.clone();
+    }
     else { this.held.position.set(.28,-.23,-.48); this.held.rotation.set(0,0,0); }
+    if (!hand) this.lastHand=null;
   }
 }

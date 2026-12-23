@@ -90,7 +90,8 @@ export class Monster {
     this.plannedGoal=null; this.stuckTime=0; this.stuckCount=0; this.progressPos=new THREE.Vector3();
     this.nav.doors=interaction.doors; this.nav.windows=interaction.windows; this.steerSide=1;
     this.detour=null; this.detourTime=0;
-    this.breakTime=0; this.breakTarget=null; this.breakSide=1; this.resumeState='patrol';
+    this.breakTime=0; this.breakTarget=null; this.breakSide=1; this.breakKind='door'; this.breakClimbEnd=null; this.resumeState='patrol';
+    this.scaredUntil=0; this.scareSource=null; this.ignoreUntil=0;
     this.climb=null; this.climbTime=0;
     this.trails=new Map();
   }
@@ -212,7 +213,7 @@ export class Monster {
       if (speed>.65 && dist < Math.min(7, 2+speed*1.4)) {
         this.noise(new THREE.Vector3(p.head.x,p.floor,p.head.z), Math.min(.85,.25+speed*.14));
       }
-      if (this.visible(p) && (!seen || dist<seen.dist)) seen={p,dist};
+      if (this.visible(p) && !(this.elapsed<this.ignoreUntil && dist<8) && (!seen || dist<seen.dist)) seen={p,dist};
     }
     if (seen) {
       this.lastSeen=new THREE.Vector3(seen.p.head.x,seen.p.floor,seen.p.head.z);
@@ -241,9 +242,23 @@ export class Monster {
       }
     }
   }
+  scare(source,duration=2.6) {
+    if (!source || !this.ready || this.remote || this.state.startsWith('attack') || this.state==='scared' ||
+        Math.hypot(source.x-this.pos.x,source.z-this.pos.z)>3.6) return false;
+    if(this.breakTarget)this.onBreachEnd?.(this.breakTarget.id,this.breakKind);
+    this.scareSource=source.clone();this.scaredUntil=this.elapsed+duration;this.state='scared';this.goal=null;
+    this.ignoreUntil=this.elapsed+7;this.route=[];this.breakTarget=null;this.breakClimbEnd=null;this.onScare?.();return true;
+  }
   update(dt, players) {
     if (!this.ready || !this.actor || this.remote) return;
     this.elapsed+=dt; this.scan+=dt; this.repath-=dt; this.noiseTime=Math.max(0,this.noiseTime-dt);
+    if (this.state==='scared') {
+      if (this.elapsed<this.scaredUntil) {this.animate(dt,false);return;}
+      const away=this.pos.clone().sub(this.scareSource||this.pos).setY(0).normalize();
+      if(away.lengthSq()<.01)away.set(Math.sin(this.yaw),0,Math.cos(this.yaw));
+      const next=this.nav.nearest(this.pos.clone().addScaledVector(away,7));
+      this.goal=new THREE.Vector3(next.x,next.y,next.z);this.state='investigate';this.route=[];this.repath=0;this.scareSource=null;
+    }
     if (this.state==='climb' && this.climb) {
       const c=this.climb;
       this.climbTime+=dt;
@@ -258,9 +273,16 @@ export class Monster {
     }
     if (this.state==='break') {
       this.breakTime+=dt;
-      if (this.breakTime>=5) {
+      if (this.breakTime>=10) {
+        if (this.breakKind==='window' && this.breakTarget) {
+          const window=this.breakTarget;window.breakWindow();this.onWindowBreak?.(window.id);this.onBreachEnd?.(window.id,'window');
+          this.climb={start:this.pos.clone(),end:this.breakClimbEnd.clone()};
+          this.yaw=Math.atan2(this.climb.end.x-this.pos.x,this.climb.end.z-this.pos.z);
+          this.state='climb';this.climbTime=0;this.breakTarget=null;this.breakClimbEnd=null;
+          this.animate(dt,false);return;
+        }
         this.breakTarget?.breakDoor(this.breakSide);
-        if (this.breakTarget) this.onBreak?.(this.breakTarget.id,this.breakSide);
+        if (this.breakTarget) {this.onBreak?.(this.breakTarget.id,this.breakSide);this.onBreachEnd?.(this.breakTarget.id,'door');}
         this.breakTarget=null; this.state=this.resumeState; this.repath=0;
       }
       this.animate(dt,false);
@@ -282,7 +304,11 @@ export class Monster {
       if (next.viaWindow && this.pos.distanceTo(new THREE.Vector3(next.viaFrom.x,next.viaFrom.y,next.viaFrom.z))<.16) {
         const w=this.interaction.windows.find(w=>w.id===next.viaWindow);
         if (w) {
-          if (!w.open || w.barricaded) { w.breakWindow(); this.onWindowBreak?.(w.id); }
+          if ((!w.open || w.barricaded) && !w.broken) {
+            this.breakTarget=w;this.breakKind='window';this.breakTime=0;this.breakClimbEnd=new THREE.Vector3(next.x,next.y,next.z);
+            this.resumeState=this.state;this.state='break';this.yaw=Math.atan2(w.center.x-this.pos.x,w.center.z-this.pos.z);
+            this.onBreach?.({id:w.id,kind:'window',duration:10});this.animate(dt,false);return;
+          }
           this.climb={start:this.pos.clone(),end:new THREE.Vector3(next.x,next.y,next.z)};
           this.yaw=Math.atan2(next.x-this.pos.x,next.z-this.pos.z);
           this.resumeState=this.state; this.state='climb'; this.climbTime=0;
@@ -307,7 +333,8 @@ export class Monster {
             // Each closed door encounter gives the monster an equal chance to kick or open it.
             if (door.barricaded || Math.random()<.5) {
               this.breakSide=Math.sign(door.n.x*ox*-1+door.n.z*oz*-1)||1;
-              this.breakTarget=door; this.breakTime=0; this.resumeState=this.state; this.state='break';
+              this.breakTarget=door;this.breakKind='door'; this.breakTime=0; this.resumeState=this.state; this.state='break';
+              this.onBreach?.({id:door.id,kind:'door',duration:10});
               this.yaw=Math.atan2(ox,oz); this.animate(dt,false); return;
             }
             door.toggle(this.pos); this.onInteract?.('door',door.id,true);
@@ -352,14 +379,14 @@ export class Monster {
     }
   }
   packet() {
-    const states=['patrol','window','investigate','search','chase','break','climb'];
+    const states=['patrol','window','investigate','search','chase','break','climb','attackWall','attackPull','attackDrag','scared'];
     const b=new ArrayBuffer(19), v=new DataView(b);
     v.setUint8(0,3); [this.pos.x,this.pos.y,this.pos.z,this.yaw].forEach((x,i)=>v.setFloat32(1+i*4,x,true));
     v.setUint8(17,Math.max(0,states.indexOf(this.state))); v.setUint8(18,Math.max(0,this.modelIndex));
     return b;
   }
   async receive(buffer) {
-    const v=new DataView(buffer), states=['patrol','window','investigate','search','chase','break','climb','attackWall','attackPull','attackDrag'];
+    const v=new DataView(buffer), states=['patrol','window','investigate','search','chase','break','climb','attackWall','attackPull','attackDrag','scared'];
     if (v.byteLength!==19 || v.getUint8(0)!==4) return;
     const vals=[1,5,9,13].map(i=>v.getFloat32(i,true)), index=v.getUint8(18);
     if (!vals.every(Number.isFinite) || index>=MODELS.length) return;
@@ -404,7 +431,7 @@ export class Monster {
     const climbing=this.state==='climb';
     const attacking=this.state.startsWith('attack'), at=this.attackTime||0;
     const reach=attacking ? Math.sin(Math.min(1,at/1.1)*Math.PI/2) : 0;
-    a.root.rotation.set(attacking ? .6*reach : climbing ? .45 : kicking ? -.12+kick*.25 : this.state==='search' ? .32 : this.state==='window' && !moving ? .16+Math.min(this.timer,2)*.12 : moving ? Math.sin(a.phase)*.045 : Math.sin(a.phase*.25)*.018,this.yaw,attacking && this.state==='attackDrag' ? Math.sin(at*4)*.12 : 0,'YXZ');
+    a.root.rotation.set(attacking ? .6*reach : climbing ? .45 : kicking ? -.12+kick*.25 : this.state==='scared' ? -.32 : this.state==='search' ? .32 : this.state==='window' && !moving ? .16+Math.min(this.timer,2)*.12 : moving ? Math.sin(a.phase)*.045 : Math.sin(a.phase*.25)*.018,this.yaw,attacking && this.state==='attackDrag' ? Math.sin(at*4)*.12 : 0,'YXZ');
     for (const b of a.bones) {
       b.base=b.bone.quaternion.clone();
       if (!attacking || !/upperarm|forearm/i.test(b.bone.name)) continue;

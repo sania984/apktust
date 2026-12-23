@@ -16,13 +16,16 @@ export const GORILLA = {
   handRadius: 0.09, headRadius: 0.16, bodyLen: 0.30,   // body capsule: head sphere + 0.30 m hanging down
   gravity: 9.8, jumpMult: 1.1, maxSpeed: 7.0, maxFall: 20,
   slide: 0.85,          // how much of a hand dragged ALONG a surface moves the body
+  airSwing: 0.8,        // small forward/back movement from arm swings when no wall or floor can be pushed off
+  maxAirSwingFrame: 0.022,
+  minAirSwingSpeed: 0.55,
   groundFriction: 3.5,  // 1/s horizontal damping while the body capsule rests on something
   airDrag: 0.03,
   historyFrames: 6,
   maxHandJump: 0.6,     // ignore single-frame hand jumps bigger than this (tracking glitch / teleport)
 };
 const SIDES = ['left', 'right'];
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _swing = new THREE.Vector3();
 
 export class GorillaLocomotion {
   constructor(world, rig, camera) {
@@ -47,7 +50,7 @@ export class GorillaLocomotion {
     dt = Math.min(Math.max(dt, 1e-4), 0.05);
     const { rig, world } = this, bvh = world.bvh;
     rig.updateMatrixWorld(true);
-    let count = 0; const sum = _a.set(0, 0, 0);
+    let count = 0, swingCount=0; const sum = _a.set(0, 0, 0), swing=_swing.set(0,0,0);
 
     // ---- 1. hands: contact test + body displacement ----
     for (const side of SIDES) {
@@ -69,6 +72,9 @@ export class GorillaLocomotion {
         if (along < 0) _d.addScaledVector(nrm, -along);                      // never pull the body INTO the surface
         const nPart = _v.copy(nrm).multiplyScalar(_d.dot(nrm)); _d.sub(nPart).multiplyScalar(GORILLA.slide).add(nPart);
         sum.add(_d); count++;
+      } else {
+        const dx=h.prev.x-L.x,dz=h.prev.z-L.z;
+        if(Math.hypot(dx,dz)/dt>GORILLA.minAirSwingSpeed){swing.x+=dx;swing.z+=dz;swingCount++;}
       }
       h.prev.copy(L);
     }
@@ -86,6 +92,11 @@ export class GorillaLocomotion {
       this.history.push(sum.clone().divideScalar(dt)); if (this.history.length > GORILLA.historyFrames) this.history.shift();
       this.wasTouching = true;
     } else {
+      if(swingCount) {
+        swing.divideScalar(swingCount).multiplyScalar(GORILLA.airSwing);swing.y=0;
+        if(swing.length()>GORILLA.maxAirSwingFrame)swing.setLength(GORILLA.maxAirSwingFrame);
+        swing.applyQuaternion(rig.quaternion);rig.position.add(swing);rig.updateMatrixWorld(true);
+      }
       if (this.wasTouching) {                                            // let go: the hand speed becomes a jump
         // mean of the 3 strongest of the last frames: forgiving for short, hard pushes and for hand-tracking noise
         const top = [...this.history].sort((p, q) => q.lengthSq() - p.lengthSq()).slice(0, 3); _v.set(0, 0, 0);

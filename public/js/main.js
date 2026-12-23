@@ -25,6 +25,7 @@ import { HouseEvents } from './weathering.js';
 import { cosmeticById } from './cosmetics-rules.js';
 import { LobbyStation } from './lobby-station.js';
 import { GraphicsQuality } from './graphics.js';
+import { LoadingScreen } from './loading-screen.js';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status'), bar = $('barfill'), overlay = $('overlay'), btnVR = $('btnVR'), btnPC = $('btnPC');
@@ -35,6 +36,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.xr.enabled = true; re
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 600);
+const loadingScreen = new LoadingScreen(camera);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 const environment=buildEnvironment(scene, renderer);
@@ -55,13 +57,18 @@ async function boot() {
     const remotes = new Remotes(scene);
     const monster = new Monster(scene, world, interaction);
     const round = new Round(), audio = new HorrorAudio();
+    let breach=null, scareNoticeUntil=0, localScareAt=0;
+    const scareHands=new Map();
+    monster.onBreach=b=>{breach={id:b.id,kind:b.kind,until:performance.now()+b.duration*1000};};
+    monster.onBreachEnd=()=>{breach=null;};
+    monster.onScare=()=>{scareNoticeUntil=performance.now()+2600;player.haptic('left',.55,100);player.haptic('right',.55,100);audio.play('snap',monster.pos,.7);};
     const survival=new SurvivalEffects(camera,world,interaction);
     survival.effect.visible=false;
     const tape=new TapePass(renderer);
     let pixel=false, reduced=true, station, inGame=false;
     document.body.classList.add('reduce-effects');
     hud.el.classList.add('hidden');
-    let caughtSent=new Set(), cameraButton=false;
+    let caughtSent=new Set(), cameraButton=false, doorGrab=null;
     let props;
     let power;
     let shop;
@@ -101,6 +108,12 @@ async function boot() {
       event: m => {
         if (m.t.startsWith('power')) power?.receive(m);
         if (m.t.startsWith('winter')) winterGame?.receive(m);
+        if (m.t==='monsterBreach') breach={id:m.id,kind:m.kind,until:performance.now()+(m.duration||10000)};
+        if (m.t==='monsterScare') {
+          breach=null;
+          scareNoticeUntil=performance.now()+(m.duration||2600);
+          if(m.player===net.id){player.haptic('left',.55,100);player.haptic('right',.55,100);audio.play('snap',monster.pos,.7);}
+        }
         if (m.t==='retreat') {
           survival.retreat(m.duration);
           if (!net.connected) {
@@ -116,6 +129,7 @@ async function boot() {
       monsterInteract: m => {
         const target=interaction.byId(m.id);
         if (m.t==='monsterBreak') {
+          if(breach?.id===m.id)breach=null;
           if (target?.kind==='door' && m.kind!=='window') target.breakDoor(m.side);
           if (target?.kind==='window' && m.kind==='window') target.breakWindow();
           if (target) audio.event(target.kind,target.center);
@@ -168,6 +182,7 @@ async function boot() {
     };
     $('closeDialog').onclick=()=>$('menuDialog').close();
     props=new Props(scene,interaction,net);
+    props.onSwing=()=>player.haptic('right',.65,70);
     power=new PowerSystem(scene,camera,lights,net,audio);
     addWeathering(scene,world.meta);
     const haunt=new Haunt(scene,world,camera,audio);
@@ -205,6 +220,10 @@ async function boot() {
       else {
         $('cross').style.display='block';$('help').style.display='block';
         renderer.domElement.requestPointerLock?.();
+      }
+      if(renderer.xr.isPresenting) {
+        player.enabled=false;
+        loadingScreen.show(()=>{player.enabled=true;});
       }
       overlay.classList.add('hidden');return true;
     };
@@ -289,7 +308,12 @@ async function boot() {
     // ---- VR interaction: right trigger = interact, left trigger = flashlight ----
     player.onConnected = (hand, ctrl, grip) => {
       if (hand === 'left') { flash.attachTo(ctrl); hud.attachWrist(grip); }
-      if (hand === 'right') ctrl.addEventListener('squeezestart',()=>props.toggle());
+      if (hand === 'right') ctrl.addEventListener('squeezestart',()=>{
+        if (!inGame) return;
+        const p=ctrl.getWorldPosition(new THREE.Vector3());
+        if (props.nearHammer(p)) props.activate({kind:'hammer'});
+        else props.toggle();
+      });
     };
     player.onSelect = (hand, ctrl) => {
       if (survival.ended) { location.reload(); return; }
@@ -300,12 +324,25 @@ async function boot() {
         }
         return;
       }
-      if (hand==='right' && power.challenge) {power.action(player.headWorld(new THREE.Vector3()).toArray()); return;}
       if (hand === 'left') { flash.toggle(); player.haptic('left', 0.2, 25); return; }
       if (survival.cameraMode) { takePhoto(); return; }
       const o = new THREE.Vector3(), d = new THREE.Vector3(0, 0, -1); ctrl.getWorldPosition(o); d.transformDirection(ctrl.matrixWorld);
+      if (hand==='right') {
+        doorGrab=interaction.grabDoor(o);
+        if (doorGrab) {player.haptic('right',.18,25);return;}
+        if (power.interactVR(o,d,player.headWorld(new THREE.Vector3()).toArray())) {player.haptic('right',.2,30);return;}
+        if (props.equipped) return;
+      }
       const hit = pickTarget(o,d);
       if (activate(hit, player.headWorld(new THREE.Vector3()))) player.haptic('right', 0.6, 60);
+    };
+    player.onRelease = (hand,ctrl) => {
+      if (hand!=='right' || !doorGrab) return;
+      const grab=doorGrab;doorGrab=null;
+      const open=interaction.releaseDoor(grab),target=grab.door;
+      net.worldInteract('door',target.id,open);
+      if(net.monsterHost)monster.noise(target.center,.25);
+      player.haptic('right',.28,35);
     };
     renderer.xr.addEventListener('sessionstart', () => {
       $('cross').style.display='none';
@@ -323,8 +360,15 @@ async function boot() {
     const clock = new THREE.Clock(); const tmpO = new THREE.Vector3(), tmpD = new THREE.Vector3();
     renderer.setAnimationLoop(() => {
       const dt = Math.min(clock.getDelta(), 0.1);
+      loadingScreen.update(dt);
       graphics.update(station);
-      player.update(dt); constrainForest(player.rig,player.headWorld(tmpO)); interaction.update(dt); lights.update(dt);
+      player.update(dt); constrainForest(player.rig,player.headWorld(tmpO));
+      if(doorGrab) {
+        const hand=player.hands.right;
+        if(hand) interaction.dragDoor(doorGrab,hand.ctrl.getWorldPosition(new THREE.Vector3()));
+        else {interaction.releaseDoor(doorGrab);doorGrab=null;}
+      }
+      interaction.update(dt); lights.update(dt);
       const nowS = performance.now() / 1000; if(inGame) net.tick(dt, nowS, player.poseArray()); remotes.update(nowS);
       station.update(nowS);
       winter.update(nowS);
@@ -352,7 +396,7 @@ async function boot() {
       }
       hud.survivalStatus=survival.panel.textContent;
       const retreat=survival.cooldown>0;
-      props.updateHeld(camera,renderer.xr.isPresenting ? player.hands.right : null);
+      props.updateHeld(camera,renderer.xr.isPresenting ? player.hands.right : null,dt);
       const label=round.started && !active ? 'Prepare for the monster  ·  '+round.seconds+'s' : '';
       if (status.textContent!==label) status.textContent=label;
       status.classList.toggle('hidden',!label || renderer.xr.isPresenting);
@@ -388,6 +432,22 @@ async function boot() {
           }
         }
       }
+      if(renderer.xr.isPresenting && active && monster.ready && !net.connected && monster.state!=='scared') {
+        const head=player.headWorld(new THREE.Vector3()),forward=camera.getWorldDirection(new THREE.Vector3()),to=monster.pos.clone().add(new THREE.Vector3(0,1.3,0)).sub(head);
+        const dist=to.length(),facing=to.normalize().dot(forward);
+        if(dist<3.8 && facing>.5) for(const side of ['left','right']) {
+          const hand=player.hands[side];if(!hand)continue;
+          const p=hand.ctrl.getWorldPosition(new THREE.Vector3()),prev=scareHands.get(side);
+          if(prev && dt>.001 && p.distanceTo(prev)/dt>2.35 && performance.now()>localScareAt+6500 && monster.scare(p)) {localScareAt=performance.now();break;}
+          scareHands.set(side,p.clone());
+        }
+      } else scareHands.clear();
+      const nowMs=performance.now();
+      if(breach && nowMs<breach.until) hud.roundStatus=`MONSTER BREAKING ${breach.kind.toUpperCase()}  ${Math.ceil((breach.until-nowMs)/1000)}s`;
+      else if(breach) breach=null;
+      else if(scareNoticeUntil>nowMs) hud.roundStatus='MONSTER SCARED — ESCAPE NOW';
+      const scareHead=player.headWorld(new THREE.Vector3()),scareVector=monster.pos.clone().add(new THREE.Vector3(0,1.3,0)).sub(scareHead),scareDist=scareVector.length(),scareForward=camera.getWorldDirection(new THREE.Vector3());
+      hud.scareStatus=renderer.xr.isPresenting && active && scareDist<3.8 && scareVector.normalize().dot(scareForward)>.5 && monster.state!=='scared' ? 'WAVE YOUR HAND TO SCARE IT' : '';
       audio.update(camera,monster,active,nowS);
       // hover prompt / ray colour
       if (inGame && !renderer.xr.isPresenting) { const [o, d] = aimRay(); hud.setPrompt(prompt(pickTarget(o,d))); }

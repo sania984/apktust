@@ -60,7 +60,9 @@ function armsOnly(mesh) {
   geo.setIndex(indices);mesh.geometry=geo;
 }
 
-const Y=new THREE.Vector3(0,1,0);
+// The source hand meshes have their palms rolled upward relative to the tracked
+// hand pose. Rotate each wrist half a turn around its forearm axis after IK.
+const HAND_FLIP=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI);
 export class CapuchinRig {
   static async create(firstPerson) {
     const model=cloneRig(await load());
@@ -111,6 +113,7 @@ export class CapuchinRig {
       const along=(l1*l1-l2*l2+d*d)/(2*d), height=Math.sqrt(Math.max(0,l1*l1-along*along));
       const elbow=a.clone().addScaledVector(dir,along).addScaledVector(pole,height);
       this.aim(upper,lower,elbow);this.aim(lower,wrist,target);
+      wrist.quaternion.multiply(HAND_FLIP);wrist.updateMatrixWorld(true);
     }
   }
   dispose() {for(const geo of this.owned) geo.dispose();}
