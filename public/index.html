@@ -31,6 +31,9 @@
   @keyframes approach{to{transform:scale(2.2)}} @keyframes vanish{to{transform:scale(.1);opacity:0}} @keyframes drag{to{transform:translateX(70vw) scale(.4);opacity:0}}
   @keyframes impact{50%{transform:translateX(5px)}} @keyframes fadeout{to{background:#000;color:#000}}
   #photoFrame{position:fixed;inset:13%;border:2px solid #cbd8ee88;pointer-events:none;z-index:5}
+    body.reduce-effects #endScreen {animation:none!important}
+    body.reduce-effects #endScreen::before {animation:none!important}
+    #endScreen[class^="attack"] {box-shadow:inset 0 0 12vw #49241c88}
   #help{position:fixed;right:10px;bottom:10px;font-size:12px;line-height:1.55;color:#9aa8cc;background:#0008;border:1px solid #2a3552;padding:8px 12px;border-radius:6px;z-index:5;display:none}
   .hidden{display:none!important}
 </style>
@@ -67,6 +70,8 @@
   <div class="btns">
     <button id="micButton">ENABLE MICROPHONE</button>
     <button id="vhsButton">VHS EFFECTS: ON</button>
+      <button id="pixelButton">PIXELS: ON</button>
+      <button id="reduceButton">REDUCED EFFECTS: ON</button>
   </div>
   <p id="micStatus">Microphone off. Only volume is shared.</p>
   <p style="font-size:13px;opacity:.55">VR (Quest): right trigger = open / close doors, windows, switch lamps &middot; left trigger = flashlight &middot; left stick = move (test only) &middot; right stick = turn</p>

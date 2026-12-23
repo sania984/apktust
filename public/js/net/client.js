@@ -25,7 +25,7 @@ export class NetClient {
         let m; try { m = JSON.parse(ev.data); } catch { return; }
         if (m.t === 'welcome') { this.id = m.id; this.lobby=m.code || ''; this.hooks.lobby?.(this.lobby); m.players.forEach((p) => this._join(p.id, p.name)); this.hooks.round?.(m.roundRemaining,m.sessionRemaining); this.hooks.status && this.hooks.status('connected'); }
         else if (m.t === 'round') this.hooks.round?.(m.remaining,m.sessionRemaining);
-        else if (['mic','photoRequest','retreat','caught'].includes(m.t)) this.hooks.event?.(m);
+        else if (['mic','photoRequest','retreat','caught','powerState','powerChallenge','powerResult'].includes(m.t)) this.hooks.event?.(m);
         else if (m.t === 'gearState') this.hooks.gear?.(m);
         else if (m.t === 'lobbyState') this.hooks.lobbyState?.(m);
         else if (m.t === 'join') this._join(m.id, m.name); else if (m.t === 'leave') this._leave(m.id);

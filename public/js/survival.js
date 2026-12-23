@@ -148,7 +148,8 @@ export class SurvivalEffects {
       if (now>=this.nextMic) { this.nextMic=now+.25; net.sendEvent({t:'mic',level:this.level}); }
     }
     this.flash=Math.max(0,this.flash-dt);
-    const u=this.effect.material.uniforms; u.time.value=now; u.strength.value=(this.enabled?1:0)+interference*2; u.flash.value=this.flash/.18;
+    const reduced=document.body.classList.contains('reduce-effects');
+    const u=this.effect.material.uniforms; u.time.value=now; u.strength.value=((this.enabled?1:0)+interference*2)*(reduced?.3:1); u.flash.value=this.flash/.18*(reduced?.25:1);
     this.cameraModel.visible=this.cameraMode;
     const controller=player.renderer.xr.isPresenting && player.hands.right?.ctrl;
     const parent=controller || this.camera;

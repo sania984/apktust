@@ -12,7 +12,7 @@ const DEF = KIND.wall_lamp;
 
 export class LightManager {
   constructor(scene, metaLights, camera, maxReal = 4) {
-    this.camera = camera; this.timer = 0;
+    this.camera = camera; this.timer = 0; this.power=true;
     this.fixtures = metaLights.map((m, i) => {
       const k = KIND[m.kind] || DEF;
       return { id: m.id, kind: m.kind, room: m.room, level: m.level, pos: new THREE.Vector3(...m.pos), k, on: false, flicker: 0, gain: 0, color: new THREE.Color(k.color), pool: -1 };
@@ -31,6 +31,7 @@ export class LightManager {
   }
 
   get(id) { return this.fixtures.find((f) => f.id === id); }
+  setPower(on) { if (this.power!==on) {this.power=on; this.refreshGlow();} }
   set(f, on) { f.on = on; this.refreshGlow(); }
   toggle(f) { this.set(f, !f.on); return f.on; }
   setAll(on) { this.fixtures.forEach((f) => (f.on = on)); this.refreshGlow(); }
@@ -40,7 +41,7 @@ export class LightManager {
 
   refreshGlow() {
     this.fixtures.forEach((f, i) => {
-      const s = f.on ? f.k.glow * (0.4 + 0.6 * f.gain) : 0.0001;
+      const s = f.on && this.power ? f.k.glow * (0.4 + 0.6 * f.gain) : 0.0001;
       this._m.compose(f.pos, new THREE.Quaternion(), this._s.set(s, s, s)); this.glow.setMatrixAt(i, this._m);
     });
     this.glow.instanceMatrix.needsUpdate = true;
@@ -60,7 +61,7 @@ export class LightManager {
     // flicker: modulates gain
     let dirty = false;
     for (const f of this.fixtures) {
-      if (f.flicker > 0) { f.flicker -= dt; f.gain = f.flicker > 0 ? (Math.random() < 0.55 ? Math.random() * 0.3 : 1) : 1; dirty = true; }
+      if (f.flicker > 0) { f.flicker -= dt; f.gain = f.flicker > 0 ? .45+.55*(.5+.5*Math.cos(f.flicker*5)) : 1; dirty = true; }
       else if (f.gain !== 1) { f.gain = 1; dirty = true; }
     }
     if (dirty) this.refreshGlow();
@@ -79,7 +80,7 @@ export class LightManager {
   }
   _fade(dt, force = false) {
     for (const p of this.pool) {
-      const target = p.fix && !p.release && p.fix.on ? p.fix.gain : 0;
+      const target = this.power && p.fix && !p.release && p.fix.on ? p.fix.gain : 0;
       p.cur = force ? target : p.cur + (target - p.cur) * Math.min(1, dt * 8);
       p.light.intensity = p.fix ? p.fix.k.I * p.cur : 0;
       if (p.release && p.cur < 0.02) { p.fix = null; p.release = false; p.light.intensity = 0; }

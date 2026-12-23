@@ -16,6 +16,8 @@ import { HorrorAudio } from './audio.js';
 import { Props } from './props.js';
 import { SurvivalEffects } from './survival.js';
 import { TapePass } from './tape-pass.js';
+import { PowerSystem } from './power.js';
+import { addWeathering, Haunt } from './weathering.js';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status'), bar = $('barfill'), overlay = $('overlay'), btnVR = $('btnVR'), btnPC = $('btnPC');
@@ -46,8 +48,15 @@ async function boot() {
     const round = new Round(), audio = new HorrorAudio();
     const survival=new SurvivalEffects(camera,world,interaction);
     const tape=new TapePass(renderer);
+    let pixel=true, reduced=true;
+    document.body.classList.add('reduce-effects');
+    world.house.traverse(o=>{
+      if (!o.isMesh) return;
+      for (const m of (Array.isArray(o.material)?o.material:[o.material])) if (m.map) m.map.magFilter=THREE.NearestFilter;
+    });
     let caughtSent=new Set(), cameraButton=false;
     let props;
+    let power;
     const myName = CFG.playerName || 'Ape' + (100 + Math.floor(Math.random() * 900));
     const net = new NetClient(myName, {
       lobbyState: state=>{
@@ -74,6 +83,7 @@ async function boot() {
         else if (round.started) net.beginRound();
       },
       event: m => {
+        if (m.t.startsWith('power')) power?.receive(m);
         if (m.t==='retreat') {
           survival.retreat(m.duration);
           if (!net.connected) {
@@ -132,9 +142,12 @@ async function boot() {
     };
     $('closeDialog').onclick=()=>$('menuDialog').close();
     props=new Props(scene,interaction,net);
-    const pickTarget=(o,d)=>props.pick(o,d,CFG.reach) || interaction.pick(o,d,CFG.reach);
-    const activate=(hit,o)=>props.activate(hit) || interaction.activate(hit,o);
-    const prompt=hit=>props.prompt(hit) || interaction.promptFor(hit);
+    power=new PowerSystem(scene,camera,lights,net,audio);
+    addWeathering(scene,world.meta);
+    const haunt=new Haunt(scene,world,camera,audio);
+    const pickTarget=(o,d)=>power.pick(o,d,CFG.reach) || props.pick(o,d,CFG.reach) || interaction.pick(o,d,CFG.reach);
+    const activate=(hit,o)=>hit?.kind==='generator' ? power.action(player.headWorld(new THREE.Vector3()).toArray()) : props.activate(hit) || interaction.activate(hit,o);
+    const prompt=hit=>power.prompt(hit) || props.prompt(hit) || interaction.promptFor(hit);
     monster.onInteract = (kind,id,open) => net.monsterInteract(kind,id,open);
     monster.onBreak = (id,side) => {
       props.clear('door',id);
@@ -158,6 +171,8 @@ async function boot() {
       $('micButton').textContent=survival.mic ? 'DISABLE MICROPHONE' : 'ENABLE MICROPHONE';
     };
     $('vhsButton').onclick=()=>{ survival.enabled=!survival.enabled; $('vhsButton').textContent='VHS EFFECTS: '+(survival.enabled?'ON':'OFF'); };
+    $('pixelButton').onclick=()=>{pixel=!pixel;$('pixelButton').textContent='PIXELS: '+(pixel?'ON':'OFF');};
+    $('reduceButton').onclick=()=>{reduced=!reduced;document.body.classList.toggle('reduce-effects',reduced);$('reduceButton').textContent='REDUCED EFFECTS: '+(reduced?'ON':'OFF');};
     const takePhoto=()=>{
       if (!survival.photo(audio)) return;
       const pose=player.poseArray(), head=Array.from(pose.slice(0,3)), quat=Array.from(pose.slice(3,7));
@@ -185,7 +200,7 @@ async function boot() {
     if (invite && /^[A-F0-9]{8}$/.test(invite)) net.lobby=invite;
     if (!Q.has('offline') && !Q.has('test-offline')) net.connect();
     hud.extra = () => [`stance ${player.stance}  speed ${player.loco.speed.toFixed(1)}`, `net ${net.connected ? 'id ' + net.id + ', ' + (net.players.size + 1) + ' players' : 'offline'}`];
-    game = { THREE, scene, camera, renderer, world, lights, interaction, player, flash, hud, net, remotes, monster, round, audio, props, loco: player.loco };
+    game = { THREE, scene, camera, renderer, world, lights, interaction, player, flash, hud, net, remotes, monster, round, audio, props, power, loco: player.loco };
 
     // start state: a few lamps on near the spawn, the rest off (dark house); flashlight in hand
     const sp = world.meta.spawn;
@@ -198,6 +213,7 @@ async function boot() {
     const aimRay = () => { const o = player.headWorld(new THREE.Vector3()); const d = new THREE.Vector3(); camera.getWorldDirection(d); return [o, d]; };
     player.onKey = (code) => {
       if (renderer.xr.isPresenting) return;
+      if (power.challenge && (code==='KeyE' || code==='Click')) {power.action(player.headWorld(new THREE.Vector3()).toArray()); return;}
       if (code === 'KeyF') flash.toggle();
       else if (code === 'KeyR') survival.toggleCamera();
       else if (code === 'KeyQ') props.toggle();
@@ -214,6 +230,7 @@ async function boot() {
     };
     player.onSelect = (hand, ctrl) => {
       if (survival.ended) { location.reload(); return; }
+      if (hand==='right' && power.challenge) {power.action(player.headWorld(new THREE.Vector3()).toArray()); return;}
       if (hand === 'left') { flash.toggle(); player.haptic('left', 0.2, 25); return; }
       if (survival.cameraMode) { takePhoto(); return; }
       const o = new THREE.Vector3(), d = new THREE.Vector3(0, 0, -1); ctrl.getWorldPosition(o); d.transformDirection(ctrl.matrixWorld);
@@ -229,7 +246,14 @@ async function boot() {
       const dt = Math.min(clock.getDelta(), 0.1);
       player.update(dt); constrainForest(player.rig,player.headWorld(tmpO)); interaction.update(dt); lights.update(dt);
       const nowS = performance.now() / 1000; net.tick(dt, nowS, player.poseArray()); remotes.update(nowS);
+      power.update(round.active && !round.won,player.headWorld(tmpO).toArray(),renderer.xr.isPresenting,nowS);
       const active=round.active, status=$('roundStatus');
+      haunt.update(nowS,active && !round.won,reduced);
+      if (active && monster.state==='chase' && !reduced && (!power.lastFlicker || nowS-power.lastFlicker>4)) {
+        const nearest=lights.fixtures.filter(f=>f.on).sort((a,b)=>a.pos.distanceToSquared(tmpO)-b.pos.distanceToSquared(tmpO))[0];
+        if (nearest) lights.flicker(nearest,1.4);
+        power.lastFlicker=nowS;
+      }
       const button=!!player.hands.right?.src?.gamepad?.buttons?.[4]?.pressed;
       if (renderer.xr.isPresenting && button && !cameraButton) survival.toggleCamera();
       cameraButton=button;
@@ -285,7 +309,7 @@ async function boot() {
       if (!renderer.xr.isPresenting) { const [o, d] = aimRay(); hud.setPrompt(prompt(pickTarget(o,d))); }
       else { const r = player.hands.right; if (r) { r.ctrl.getWorldPosition(tmpO); tmpD.set(0, 0, -1).transformDirection(r.ctrl.matrixWorld); const hit = interaction.pick(tmpO, tmpD, CFG.reach); r.line.material.color.set(hit ? 0xffb35a : 0x8fa3d8); r.line.material.opacity = hit ? 0.95 : 0.5; r.line.scale.z = hit ? hit.dist : CFG.reach; } }
       hud.update(dt);
-      tape.render(scene,camera,nowS,survival.enabled);
+      tape.render(scene,camera,nowS,survival.enabled,pixel,reduced);
     });
 
     // ---- start buttons ----

@@ -131,12 +131,12 @@ function buildFallbackForest(scene) {
 export function buildEnvironment(scene, renderer) {
   const NIGHT = new THREE.Color(0x060912);
   scene.background = NIGHT;
-  scene.fog = new THREE.FogExp2(0x070b16, 0.028);
+  scene.fog = new THREE.FogExp2(0x070b16, 0.035);
 
   // image based ambient (very dim): gives metals something to reflect and keeps shadows from being pure black
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.13;
+  scene.environmentIntensity = 0.07;
   pmrem.dispose();
 
   // sky dome with vertical gradient
@@ -160,7 +160,7 @@ export function buildEnvironment(scene, renderer) {
   mg.fillStyle = grad; mg.fillRect(0, 0, 128, 128);
   const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(mc), fog: false, transparent: true, depthWrite: false }));
   moon.scale.set(90, 90, 1); moon.position.set(-170, 200, -300); moon.name = 'moon'; scene.add(moon);
-  const moonLight = new THREE.DirectionalLight(0x7f93c9, 0.32); moonLight.position.set(-30, 45, -60); moonLight.target.position.set(8, 0, -5);
+  const moonLight = new THREE.DirectionalLight(0x7f93c9, 0.18); moonLight.position.set(-30, 45, -60); moonLight.target.position.set(8, 0, -5);
   scene.add(moonLight, moonLight.target);
 
   // garden ground

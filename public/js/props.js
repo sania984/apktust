@@ -46,11 +46,16 @@ export class Props {
     box(this.group,[2.68,.79,-3.04],[2.35,.12,1.28],wood);
     for (const x of [1.66,3.70]) for (const z of [-3.53,-2.55]) box(this.group,[x,.38,z],[.1,.76,.1],wood);
     const tvStand=new THREE.Group(); tvStand.position.set(1.8,0,-6.1); this.group.add(tvStand);
+    this.tvCanvas=document.createElement('canvas'); this.tvCanvas.width=128; this.tvCanvas.height=96;
+    this.tvTexture=new THREE.CanvasTexture(this.tvCanvas); this.tvTexture.colorSpace=THREE.SRGBColorSpace;
+    this.tvTexture.magFilter=THREE.NearestFilter;
     box(tvStand,[0,.67,0],[1.2,.13,.8],wood);
     for (const x of [-.48,.48]) for (const z of [-.28,.28]) box(tvStand,[x,.32,z],[.08,.64,.08],wood);
     const tasks=[
       fbx('tv','tv.png',[1,.76,.7]).then(tv=>{
         tv.position.y=.735; tv.rotation.y=Math.atan2(3.2-1.8,-4.4+6.1); tvStand.add(tv);
+        const screen=new THREE.Mesh(new THREE.PlaneGeometry(.61,.43),new THREE.MeshBasicMaterial({map:this.tvTexture}));
+        screen.position.set(0,.40,.32); tv.add(screen);
       }),
       fbx('hammer','hammer.png',[.45,.45,.45]).then(h=>{
         this.templates.hammer=h; this.renderGear();
@@ -145,6 +150,22 @@ export class Props {
     return null;
   }
   updateHeld(camera,hand) {
+    const t=performance.now()/1000;
+    if (this.tvCanvas && (!this.nextTV || t>=this.nextTV)) {
+      this.nextTV=t+.15;
+      const c=this.tvCanvas.getContext('2d');
+      c.fillStyle='#151a16';c.fillRect(0,0,128,96);
+      c.strokeStyle='#455046';c.lineWidth=1;
+      for(const x of [0,28,52,76,100,128]) {c.beginPath();c.moveTo(x,96);c.lineTo(64+(x-64)*.3,38);c.stroke();}
+      const y=48+Math.sin(t*.6)*3;
+      c.fillStyle='#080b09';c.beginPath();c.ellipse(64,y-10,5,7,0,0,Math.PI*2);c.fill();
+      c.fillRect(58,y-4,12,22);c.fillRect(56,y,3,19);c.fillRect(69,y,3,19);
+      c.fillRect(59,y+17,4,15);c.fillRect(66,y+17,4,15);
+      c.fillStyle='rgba(190,200,180,.10)';
+      for(let i=0;i<96;i+=3) c.fillRect(0,i,128,1);
+      c.fillStyle='#c5c9b7';c.font='9px monospace';c.fillText('CAM 03  REC',4,10);
+      this.tvTexture.needsUpdate=true;
+    }
     const parent=hand?.ctrl || camera;
     if (this.held.parent!==parent) parent.add(this.held);
     this.held.visible=!!(this.equipped && this.mine?.uses);
