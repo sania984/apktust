@@ -43,18 +43,33 @@
   .shopRow img{object-fit:contain;background:#202b42;border-radius:5px}
   .shopRow span{flex:1}
   .shopRow button{font-size:11px;padding:7px 10px}
+  #overlay.lobby-ready{display:block;background:transparent;pointer-events:none;text-align:left;padding:0}
+  .lobby-ready #lobbyHeader{position:absolute;left:22px;top:18px;padding:12px 16px;background:#07111ac9;border-left:3px solid #6cd8ec;border-radius:3px}
+  .lobby-ready h1{font-size:clamp(19px,3vw,34px)!important;letter-spacing:.18em!important;text-shadow:0 2px 12px #000!important}
+  .lobby-ready #sub,.lobby-ready #bar,.lobby-ready #status{display:none}
+  .lobby-ready #launch{position:absolute;bottom:18px;left:20px;pointer-events:auto}
+  .lobby-ready #lobbyHint{position:absolute;bottom:76px;left:20px;background:#07111ac9;padding:7px 12px;border-radius:4px}
+  .lobby-ready #controls{position:absolute;right:18px;top:18px;pointer-events:auto;background:#091420ed;border:1px solid #365166;border-radius:8px;padding:12px;max-width:min(420px,85vw);max-height:78vh;overflow:auto;text-align:center}
+  #controls summary{cursor:pointer;color:#b9e5f2;font-weight:600}
+  #controls[open]>*:not(summary){margin:9px auto}
+  .lobby-ready #controls .btns{gap:6px}
+  .lobby-ready button{font-size:12px;padding:10px 14px;letter-spacing:.06em}
+  #lobbyHint{display:none}
+  .lobby-ready #lobbyHint{display:block}
+  #playerName,#lobbyCode,select{background:#102336;color:#dceaf5;border:1px solid #456378;border-radius:4px;padding:7px}
 </style>
 </head>
 <body>
 <div id="overlay">
-  <h1>HOUSE HORROR</h1>
-  <p id="sub">STEP 1 &mdash; house &amp; environment</p>
+  <header id="lobbyHeader"><h1>HOUSE HORROR</h1><p id="sub">Kitchen computer lobby</p></header>
   <div id="bar"><i id="barfill"></i></div>
   <p id="status">Loading house&hellip;</p>
-  <div class="btns">
-    <button id="btnVR" disabled>ENTER VR</button>
-    <button id="btnPC" disabled>PLAY ON PC</button>
+  <div class="btns" id="launch">
+    <button id="btnVR" disabled>ENTER VR LOBBY</button>
+    <button id="btnPC" disabled>START ON PC</button>
   </div>
+  <p id="lobbyHint">Click the computer keys or type on your keyboard. In VR, point with your right controller and press the trigger. Use the screen to manage your lobby.</p>
+  <details id="controls"><summary>Lobby controls &amp; settings</summary>
   <div class="btns">
     <button id="makePrivate">MAKE PRIVATE SERVER</button>
     <button id="joinPrivate">JOIN PRIVATE SERVER</button>
@@ -67,6 +82,7 @@
   <p id="lobbyStatus">Public lobby</p>
   <button id="copyInvite" class="hidden">COPY INVITE LINK</button>
   <p id="playerList">Connecting...</p>
+  <label>Player name <input id="playerName" maxlength="16" autocomplete="nickname"></label>
   <div class="btns">
     <button id="readyButton">READY</button>
     <button id="startButton">START GAME</button>
@@ -74,18 +90,21 @@
     <button id="shopButton">COSMETICS SHOP</button>
     <button id="creditsButton">CREDITS</button>
   </div>
-  <dialog id="menuDialog"><p id="dialogText"></p><button id="closeDialog">CLOSE</button></dialog>
-  <dialog id="shopDialog"><h2>Cosmetics shop</h2><p>Free items. Choose one for your capuchin avatar.</p><div id="shopList"></div><button id="closeShop">CLOSE</button></dialog>
   <div class="btns">
     <button id="micButton">ENABLE MICROPHONE</button>
     <button id="vhsButton">VHS EFFECTS: ON</button>
-      <button id="pixelButton">PIXELS: ON</button>
+      <button id="pixelButton">PIXELS: OFF</button>
       <button id="reduceButton">REDUCED EFFECTS: ON</button>
   </div>
   <p id="micStatus">Microphone off. Only volume is shared.</p>
+  <label>Graphics <select id="graphicsQuality"><option value="high">High</option><option value="balanced">Balanced</option><option value="performance">Performance</option></select></label>
   <p style="font-size:13px;opacity:.55">VR (Quest): right trigger = open / close doors, windows, switch lamps &middot; left trigger = flashlight &middot; left stick = move (test only) &middot; right stick = turn</p>
+  </details>
 </div>
+<dialog id="menuDialog"><p id="dialogText"></p><button id="closeDialog">CLOSE</button></dialog>
+<dialog id="shopDialog"><h2>Cosmetics shop</h2><p id="shopBalance">Coins: 0</p><p>Earn coins by collecting presents and surviving rounds.</p><div id="shopList"></div><button id="closeShop">CLOSE</button></dialog>
 <div id="hud"></div>
+<div id="coinNotice" hidden style="position:fixed;right:12px;top:12px;z-index:9;background:#18273d;color:#f5df9b;padding:10px;pointer-events:none"></div>
 <div id="roundStatus" class="hidden"></div>
 <div id="photoFrame" class="hidden"></div>
 <div id="cross"></div>

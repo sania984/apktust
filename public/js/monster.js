@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { MonsterNav } from './monster-nav.js';
+import { isOutside } from './winter-rules.js';
 
 const MODELS = [
   { name: 'The Boy and the Bath', url: '/assets/monsters/bath/model.glb', height: 2.45 },
@@ -91,6 +92,7 @@ export class Monster {
     this.detour=null; this.detourTime=0;
     this.breakTime=0; this.breakTarget=null; this.breakSide=1; this.resumeState='patrol';
     this.climb=null; this.climbTime=0;
+    this.trails=new Map();
   }
   async getActor(i) {
     if (!this.cache.has(i)) this.cache.set(i, loadActor(i));
@@ -196,6 +198,13 @@ export class Monster {
   sense(players, dt) {
     let seen=null;
     for (const p of players) {
+      if(isOutside(p.head.toArray())) {
+        const trail=this.trails.get(p.id)||[],last=trail[trail.length-1];
+        if(!last || Math.hypot(last.pos.x-p.head.x,last.pos.z-p.head.z)>1) {
+          trail.push({pos:p.head.clone().setY(p.floor),at:this.elapsed,used:false});this.trails.set(p.id,trail);
+        }
+        while(trail.length && (trail.length>12 || this.elapsed-trail[0].at>15)) trail.shift();
+      }
       const prev=this.history.get(p.id);
       const speed=prev ? p.head.distanceTo(prev)/dt : 0;
       this.history.set(p.id,p.head.clone());
@@ -217,6 +226,18 @@ export class Monster {
       }
       if (this.noiseTime>0 && this.suspicion>.45 && !['chase','search','investigate'].includes(this.state)) {
         this.setGoal(this.lastNoise,'investigate'); this.searchIndex=0;
+      } else if (['patrol','window'].includes(this.state)) {
+        const trace=[...this.trails.values()].flat().filter(t=>!t.used && this.elapsed-t.at<15 &&
+          Math.hypot(t.pos.x-this.pos.x,t.pos.z-this.pos.z)<10)
+          .sort((a,b)=>b.at-a.at)[0];
+        if(trace) {
+          const ray=new THREE.Ray(this.pos.clone().add(new THREE.Vector3(0,1.5,0)),new THREE.Vector3());
+          const dir=trace.pos.clone().add(new THREE.Vector3(0,.1,0)).sub(ray.origin),dist=dir.length();
+          ray.direction.copy(dir.normalize());const hit=this.world.bvh.raycastFirst(ray,THREE.DoubleSide);
+          if(!hit || hit.distance>=dist-.15) {
+            trace.used=true;this.lastNoise=trace.pos.clone();this.setGoal(trace.pos,'investigate');this.searchIndex=0;
+          }
+        }
       }
     }
   }

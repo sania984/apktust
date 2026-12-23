@@ -1,3 +1,4 @@
+import {isOutside} from './public/js/winter-rules.js';
 // Server-authoritative navigation using the baked house collision graph.
 export class ServerMonster {
   constructor(nav,meta,emit,catchPlayer) {
@@ -16,6 +17,7 @@ export class ServerMonster {
     this.goal=null; this.nextPlan=0; this.nextSense=0; this.until=0; this.retreatUntil=0;
     this.traverse=null; this.noiseTarget=null; this.noiseUntil=0; this.caught=new Set(); this.brokenWindows=new Set();
     this.lookUntil=0; this.searchCount=0;
+    this.trails=new Map();
     this.lastSwap=Date.now();
   }
   nearest(p) {
@@ -121,6 +123,13 @@ export class ServerMonster {
       let target=null,dist=Infinity;
       for (const [id,p] of players) {
         if (!p.pose || this.caught.has(id)) continue;
+        if (isOutside(p.pose)) {
+          const trail=this.trails.get(id)||[], last=trail[trail.length-1];
+          if (!last || Math.hypot(p.pose[0]-last.p[0],p.pose[2]-last.p[2])>1) {
+            trail.push({p:[...p.pose],at:now,used:false});this.trails.set(id,trail);
+          }
+          while (trail.length && (trail.length>12 || now-trail[0].at>15000)) trail.shift();
+        }
         const d=Math.hypot(p.pose[0]-this.pos.x,p.pose[2]-this.pos.z);
         if (!this.hidden(p.pose) && this.sees(p.pose) && d<dist) {target={id,node:this.playerNode(p.pose)};dist=d;}
         if (p.previousPose) {
@@ -128,7 +137,7 @@ export class ServerMonster {
           if (speed>.65 && d<Math.min(7,2+speed*1.4)) this.noise(p.pose,Math.min(1,.4+speed*.1),now);
           p.previousPose=[...p.pose];
         } else p.previousPose=[...p.pose];
-        if (d<.85 && Math.abs(this.playerNode(p.pose).y-this.pos.y)<.6) {
+        if (d<.85 && (!this.hidden(p.pose) || this.state===3) && Math.abs(this.playerNode(p.pose).y-this.pos.y)<.6) {
           const variant=Math.floor(Math.random()*3);
           this.caught.add(id); this.catchPlayer(id,variant);
           this.yaw=Math.atan2(p.pose[0]-this.pos.x,p.pose[2]-this.pos.z);
@@ -139,6 +148,13 @@ export class ServerMonster {
       if (target) { this.goal=target.node; this.state=4; this.lastSeen=now; }
       else if (this.state===4 && now-(this.lastSeen||0)>7000) {this.state=2; this.nextPlan=0;}
       else if (this.noiseUntil>now && this.state!==4) {this.goal=this.noiseTarget;this.state=2;}
+      else if (this.state===0 || this.state===1) {
+        const at=this.nearest(this.pos);
+        const trace=[...this.trails.values()].flat().filter(t=>!t.used && now-t.at<15000 &&
+          Math.hypot(t.p[0]-this.pos.x,t.p[2]-this.pos.z)<10)
+          .sort((a,b)=>b.at-a.at).find(t=>this.visible[at.id].has(this.playerNode(t.p).id));
+        if (trace) {trace.used=true;this.goal=this.playerNode(trace.p);this.state=2;this.nextPlan=0;}
+      }
     }
     if (this.goal && Math.hypot(this.goal.x-this.pos.x,this.goal.y-this.pos.y,this.goal.z-this.pos.z)<.15) {
       if (this.state===2 || this.state===3) {

@@ -98,3 +98,23 @@ export class Haunt {
     if (this.mesh.visible) this.mesh.material.opacity=.7*Math.min(1,(this.until-now)*2);
   }
 }
+
+// Quiet, intermittent events keep the house active between encounters.
+export class HouseEvents {
+  constructor(lights,audio) {this.lights=lights;this.audio=audio;this.next=Infinity;}
+  update(now,active,reduced) {
+    if(!active) {this.next=Infinity;return;}
+    if(!Number.isFinite(this.next)) this.next=now+18+Math.random()*22;
+    if(now<this.next) return;
+    const fixtures=this.lights.fixtures.filter(f=>f.on);
+    const f=fixtures[Math.floor(Math.random()*fixtures.length)];
+    if(f && !reduced && Math.random()<.45) {
+      this.lights.flicker(f,1.2);this.audio.play('snap',f.pos,.28);
+    } else {
+      const pos=f?.pos || new THREE.Vector3(5,1,-6);
+      const sound=this.audio.play(Math.random()<.7?'snap':'glass',pos,.18);
+      if(sound) sound.source.playbackRate.value=.65+Math.random()*.25;
+    }
+    this.next=now+20+Math.random()*35;
+  }
+}

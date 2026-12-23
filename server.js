@@ -13,6 +13,7 @@ import { HAMMER_USES, HAMMER_SLOTS, nearPosition } from './public/js/gear-rules.
 import { ServerMonster } from './server-monster.js';
 import { PowerRound } from './public/js/power-rules.js';
 import { validCosmetic } from './public/js/cosmetics-rules.js';
+import { GiftRound,GIFT_COINS,SURVIVAL_COINS,STARTER_ITEMS,isOutside } from './public/js/winter-rules.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const useHttps = process.argv.includes('--https');
@@ -87,8 +88,10 @@ const gearTargets=new Map([...meta.doors.map(d=>['door:'+d.id,d.center]),...meta
 const rooms=new Map();
 function createRoom(code) {
 const players=new Map(), brokenDoors=new Map(), barricades=new Map(), worldStates=new Map();
+const gifts=new GiftRound();
+let rewarded=false;
 const gearState=()=>({t:'gearState',gear:[...players].map(([id,p])=>({id,...p.gear})),barricades:[...barricades.values()]});
-const lobbyState=()=>({t:'lobbyState',host:Math.min(...players.keys()),players:[...players].map(([id,p])=>({id,name:p.name,ready:!!p.ready}))});
+const lobbyState=()=>({t:'lobbyState',host:Math.min(...players.keys()),players:[...players].map(([id,p])=>({id,name:p.name,ready:!!p.ready,cosmetic:p.cosmetic}))});
 const PREP_MS=40000;
 const SURVIVAL_MS=900000;
 let roundDeadline=null;
@@ -111,6 +114,11 @@ function startMonster() {
   for (const [key,open] of worldStates) if (key.startsWith('door:')) monster.doorOpen.set(key.slice(5),open);
 }
 function tick(now) {
+  if (roundDeadline!==null && now>=roundDeadline+SURVIVAL_MS && !rewarded) {
+    rewarded=true;
+    for (const [id,p] of players) if (!monster?.caught.has(id) && p.joined<=roundDeadline+30000)
+      p.ws.send(JSON.stringify({t:'winterReward',coins:SURVIVAL_COINS}));
+  }
   if (roundDeadline!==null && now>=roundDeadline && now<roundDeadline+SURVIVAL_MS) power.tick(now);
   if (!monster || !players.size || roundDeadline===null || now<roundDeadline || now>=roundDeadline+SURVIVAL_MS) return;
   monster.tick(.1,now,players);
@@ -123,9 +131,10 @@ function join(ws, req) {
   let name = ''; try { name = new URL(req.url, 'http://x').searchParams.get('name'); } catch { /* ignore */ }
   const used=new Set([...players.values()].map(p=>p.gear.slot));
   const slot=HAMMER_SLOTS.findIndex((_,i)=>!used.has(i));
-  const me = { ws, name: cleanName(name, id), last: 0, alive: true, cosmetic:'', gear:{slot,held:false,uses:HAMMER_USES} }; players.set(id, me);
+  const me = { ws, name: cleanName(name, id), last: 0, alive: true, joined:Date.now(), owned:new Set(STARTER_ITEMS), cosmetic:'', gear:{slot,held:false,uses:HAMMER_USES} }; players.set(id, me);
   ws.send(JSON.stringify({ t: 'welcome', code, id, name: me.name, roundRemaining:remaining(), sessionRemaining:sessionRemaining(), players: [...players].filter(([k]) => k !== id).map(([k, p]) => ({ id: k, name: p.name })) }));
   ws.send(JSON.stringify(power.snapshot()));
+  ws.send(JSON.stringify(gifts.snapshot()));
   for (const [other,p] of players) if (other!==id && p.cosmetic) ws.send(JSON.stringify({t:'cosmetic',id:other,item:p.cosmetic}));
   for (const entry of brokenDoors.values()) ws.send(JSON.stringify(entry));
   for (const [key,open] of worldStates) {
@@ -142,9 +151,31 @@ function join(ws, req) {
       if (data.length > 512) return;
       let m; try { m = JSON.parse(String(data)); } catch { return; }
       if (!m || typeof m!=='object') return;
+      if (m.t==='setName') {
+        me.name=cleanName(m.name,id);
+        broadcastJSON({t:'rename',id,name:me.name},id);broadcastJSON(lobbyState());return;
+      }
+      if (m.t==='winterProfile') {
+        if (Array.isArray(m.owned)) for (const item of m.owned.slice(0,32)) if (typeof item==='string' && validCosmetic(item)) me.owned.add(item);
+        return;
+      }
       if (m.t==='equipCosmetic') {
-        if (typeof m.item==='string' && validCosmetic(m.item)) {
-          me.cosmetic=m.item; broadcastJSON({t:'cosmetic',id,item:m.item},id);
+        if (typeof m.item==='string' && validCosmetic(m.item) && (!m.item || me.owned.has(m.item))) {
+          me.cosmetic=m.item; broadcastJSON({t:'cosmetic',id,item:m.item},id); broadcastJSON(lobbyState());
+        }
+        return;
+      }
+      if (m.t==='winterCollect') {
+        if (roundDeadline!==null && remaining()===0 && sessionRemaining()>0 && !monster?.caught.has(id) && gifts.collect(m.id,me.pose)) {
+          broadcastJSON(gifts.snapshot());
+          ws.send(JSON.stringify({t:'winterReward',coins:GIFT_COINS}));
+          if (me.pose) monster?.noise(me.pose,.55,Date.now());
+        }
+        return;
+      }
+      if (m.t==='coldNoise') {
+        if (roundDeadline!==null && remaining()===0 && me.pose && isOutside(me.pose) && Date.now()-(me.lastCold||0)>6000) {
+          me.lastCold=Date.now();monster?.noise(me.pose,.55,me.lastCold);
         }
         return;
       }
@@ -166,7 +197,8 @@ function join(ws, req) {
       }
       if (m.t==='roundStart') {
         if (!host && roundDeadline===null) return;
-        if (roundDeadline===null) { roundDeadline=Date.now()+PREP_MS; power.schedule(roundDeadline); startMonster(); broadcastJSON({t:'round',remaining:remaining(),sessionRemaining:sessionRemaining()}); }
+        if (roundDeadline===null && players.size>1 && [...players.values()].some(p=>!p.ready)) return;
+        if (roundDeadline===null) { roundDeadline=Date.now()+PREP_MS; rewarded=false;gifts.reset();power.schedule(roundDeadline); startMonster(); broadcastJSON(gifts.snapshot());broadcastJSON({t:'round',remaining:remaining(),sessionRemaining:sessionRemaining()}); }
         else ws.send(JSON.stringify({t:'round',remaining:remaining(),sessionRemaining:sessionRemaining()}));
         return;
       }
@@ -217,7 +249,7 @@ function join(ws, req) {
     power.sessions.delete(id);
     players.delete(id); broadcastJSON({ t: 'leave', id });
     monster?.caught.delete(id);
-    if (!players.size) { roundDeadline=null; monster=null; power=new PowerRound(event=>broadcastJSON(event)); brokenDoors.clear(); barricades.clear(); worldStates.clear(); if (code) rooms.delete(code); }
+    if (!players.size) { roundDeadline=null; monster=null; rewarded=false;gifts.reset();power=new PowerRound(event=>broadcastJSON(event)); brokenDoors.clear(); barricades.clear(); worldStates.clear(); if (code) rooms.delete(code); }
     else { broadcastJSON(gearState()); broadcastJSON(lobbyState()); }
   });
   ws.on('error', () => {});

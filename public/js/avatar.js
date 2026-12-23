@@ -87,6 +87,14 @@ export class Remotes {
   add(id, name) { if (this.map.has(id)) return; this.map.set(id, { name, buf: new SnapshotBuffer(0.1), ape: new Ape(this.scene, { name, hue: (id * 0.137) % 1 }), shown: false }); this.map.get(id).ape.group.visible = false; }
   remove(id) { const p = this.map.get(id); if (!p) return; p.ape.dispose(this.scene); this.map.delete(id); }
   equip(id,item) { this.map.get(id)?.ape.setCosmetic(item); }
+  rename(id,name) {
+    const p=this.map.get(id);if(!p) return;
+    p.name=name;
+    if(p.ape.label) {
+      const label=p.ape.label;p.ape.group.remove(label);label.material.map.dispose();label.material.dispose();
+    }
+    p.ape.label=nameplate(name);p.ape.group.add(p.ape.label);
+  }
   pose(id, senderTime, pose, now) { if (!this.map.has(id)) this.add(id, 'Ape' + id); this.map.get(id).buf.push(senderTime, now, pose); }
   update(now) {
     for (const p of this.map.values()) {
