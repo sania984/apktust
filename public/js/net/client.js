@@ -8,18 +8,26 @@ export class NetClient {
     this.bytesIn = 0; this.bytesOut = 0; this.packetsIn = 0; this.tries = 0;
   }
   connect() {
-    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?name=${encodeURIComponent(this.name)}`;
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?name=${encodeURIComponent(this.name)}&lobby=${encodeURIComponent(this.lobby || '')}`;
     let ws; try { ws = new WebSocket(url); } catch (e) { return; }
     ws.binaryType = 'arraybuffer'; this.ws = ws;
     ws.onopen = () => { this.connected = true; this.tries = 0; };
-    ws.onclose = () => { const was = this.connected; this.connected = false; this.id = 0; for (const id of [...this.players.keys()]) this._leave(id); if (was) this.hooks.status && this.hooks.status('disconnected'); if (this.tries++ < 6) setTimeout(() => this.connect(), Math.min(5000, 800 * this.tries)); };
+    ws.onclose = e => {
+      this.connected=false; this.id=0;
+      for (const id of [...this.players.keys()]) this._leave(id);
+      if (e.code===4004 || e.code===1013) { this.hooks.status?.(e.code===4004 ? 'notFound' : 'full'); return; }
+      this.hooks.status?.('disconnected');
+      if (this.tries++<6) setTimeout(()=>this.connect(),Math.min(5000,800*this.tries));
+    };
     ws.onerror = () => {};
     ws.onmessage = (ev) => {
       if (typeof ev.data === 'string') {
         let m; try { m = JSON.parse(ev.data); } catch { return; }
-        if (m.t === 'welcome') { this.id = m.id; m.players.forEach((p) => this._join(p.id, p.name)); this.hooks.round?.(m.roundRemaining); this.hooks.status && this.hooks.status('connected'); }
-        else if (m.t === 'round') this.hooks.round?.(m.remaining);
+        if (m.t === 'welcome') { this.id = m.id; this.lobby=m.code || ''; this.hooks.lobby?.(this.lobby); m.players.forEach((p) => this._join(p.id, p.name)); this.hooks.round?.(m.roundRemaining,m.sessionRemaining); this.hooks.status && this.hooks.status('connected'); }
+        else if (m.t === 'round') this.hooks.round?.(m.remaining,m.sessionRemaining);
+        else if (['mic','photoRequest','retreat','caught'].includes(m.t)) this.hooks.event?.(m);
         else if (m.t === 'gearState') this.hooks.gear?.(m);
+        else if (m.t === 'lobbyState') this.hooks.lobbyState?.(m);
         else if (m.t === 'join') this._join(m.id, m.name); else if (m.t === 'leave') this._leave(m.id);
         else if (m.t === 'monsterInteract' || m.t === 'worldInteract' || m.t === 'monsterBreak') this.hooks.monsterInteract?.(m);
         return;
@@ -31,6 +39,12 @@ export class NetClient {
       this.hooks.pose && this.hooks.pose(dv.getUint8(1), dv.getFloat64(2, true), pose);
     };
   }
+  switchLobby(code) {
+    if (this.ws) { this.ws.onclose=null; this.ws.onmessage=null; this.ws.close(); }
+    this.connected=false; this.id=0;
+    for (const id of [...this.players.keys()]) this._leave(id);
+    this.lobby=code; this.tries=0; this.connect();
+  }
   get monsterHost() { return !this.connected || (this.id > 0 && [...this.players.keys()].every(id => id > this.id)); }
   sendMonster(buffer) { if (this.connected && this.monsterHost && this.ws.readyState === 1) this.ws.send(buffer); }
   beginRound() {
@@ -39,6 +53,7 @@ export class NetClient {
   gearAction(action,kind,id) {
     if (this.connected && this.ws.readyState===1) this.ws.send(JSON.stringify({t:action,kind,id}));
   }
+  sendEvent(event) { if (this.connected && this.ws.readyState===1) this.ws.send(JSON.stringify(event)); }
   monsterInteract(kind,id,open) {
     if (this.connected && this.monsterHost && this.ws.readyState === 1) this.ws.send(JSON.stringify({t:'monsterInteract',kind,id,open}));
   }

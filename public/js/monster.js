@@ -338,7 +338,7 @@ export class Monster {
     return b;
   }
   async receive(buffer) {
-    const v=new DataView(buffer), states=['patrol','window','investigate','search','chase','break','climb'];
+    const v=new DataView(buffer), states=['patrol','window','investigate','search','chase','break','climb','attackWall','attackPull','attackDrag'];
     if (v.byteLength!==19 || v.getUint8(0)!==4) return;
     const vals=[1,5,9,13].map(i=>v.getFloat32(i,true)), index=v.getUint8(18);
     if (!vals.every(Number.isFinite) || index>=MODELS.length) return;
@@ -356,9 +356,11 @@ export class Monster {
     this.yaw+=wrapAngle(t.yaw-this.yaw)*Math.min(1,dt*10);
     if (this.state!==t.state) this.breakTime=0;
     if (this.state!==t.state) this.climbTime=0;
+    if (this.state!==t.state) this.attackTime=0;
     this.state=t.state;
     if (this.state==='break') this.breakTime+=dt;
     if (this.state==='climb') this.climbTime+=dt;
+    if (this.state.startsWith('attack')) this.attackTime+=dt;
     this.animate(dt,moving);
   }
   animate(dt,moving) {
@@ -371,6 +373,7 @@ export class Monster {
     }
     if (action) action.timeScale = a.anim.idle===a.anim.walk ? (moving ? (this.state==='chase' ? 1.35 : 1) : .18) : 1;
     for (const l of a.legs) if (l.base) l.bone.quaternion.copy(l.base);
+    for (const b of a.bones) if (b.base) b.bone.quaternion.copy(b.base);
     a.mixer.update(dt); a.phase+=dt*(this.state==='chase' ? 11 : 6);
     a.root.position.copy(this.pos);
     a.root.position.y+=moving ? Math.abs(Math.sin(a.phase))*.025 : 0;
@@ -378,7 +381,17 @@ export class Monster {
     const kickPhase=kicking ? (this.breakTime*0.8)%1 : 0;
     const kick=kicking ? Math.pow(Math.max(0,Math.sin(kickPhase*Math.PI)),3) : 0;
     const climbing=this.state==='climb';
-    a.root.rotation.set(climbing ? .45 : kicking ? -.12+kick*.25 : this.state==='search' ? .32 : this.state==='window' && !moving ? .16+Math.min(this.timer,2)*.12 : moving ? Math.sin(a.phase)*.045 : Math.sin(a.phase*.25)*.018,this.yaw,0,'YXZ');
+    const attacking=this.state.startsWith('attack'), at=this.attackTime||0;
+    const reach=attacking ? Math.sin(Math.min(1,at/1.1)*Math.PI/2) : 0;
+    a.root.rotation.set(attacking ? .6*reach : climbing ? .45 : kicking ? -.12+kick*.25 : this.state==='search' ? .32 : this.state==='window' && !moving ? .16+Math.min(this.timer,2)*.12 : moving ? Math.sin(a.phase)*.045 : Math.sin(a.phase*.25)*.018,this.yaw,attacking && this.state==='attackDrag' ? Math.sin(at*4)*.12 : 0,'YXZ');
+    for (const b of a.bones) {
+      b.base=b.bone.quaternion.clone();
+      if (!attacking || !/upperarm|forearm/i.test(b.bone.name)) continue;
+      const axis=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));
+      axis.applyQuaternion(b.bone.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
+      const pull=this.state==='attackWall' ? reach*1.1 : reach*(.8+Math.sin(at*4)*.25);
+      b.bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis,-pull));
+    }
     // Add a restrained gait to the animated clips, and four forward kicks over five seconds.
     for (const l of a.legs) {
       l.base=l.bone.quaternion.clone();

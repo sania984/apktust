@@ -21,9 +21,9 @@ export class Hud {
     this.fps = this.frames / this.acc; this.acc = 0; this.frames = 0;
     const info = this.renderer.info, xr = this.renderer.xr.isPresenting, k = xr ? 2 : 1;
     const p = this.player.rig.position, on = this.lights.fixtures.filter((f) => f.on).length;
-    const lines = [...(this.roundStatus ? [this.roundStatus] : []), `FPS ${this.fps.toFixed(0)}`, `draw calls ${Math.round(info.render.calls / k)}`, `triangles ${Math.round(info.render.triangles / k / 1000)}k`, `textures ${info.memory.textures}  geo ${info.memory.geometries}`, `lamps on ${on}/${this.lights.fixtures.length}`, `pos ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}`, ...(this.extra ? this.extra() : [])];
+    const lines = [...(this.roundStatus ? [this.roundStatus] : []), ...(this.survivalStatus ? this.survivalStatus.split('   ') : []), `FPS ${this.fps.toFixed(0)}`];
     this.text = lines.join('\n'); this.el.textContent = this.text;
     const g = this.ctx; g.fillStyle = 'rgba(5,8,16,.82)'; g.fillRect(0, 0, 320, 250); g.strokeStyle = '#3a4a73'; g.strokeRect(1, 1, 318, 248);
-    g.fillStyle = '#b8c6ee'; g.font = '21px monospace'; lines.forEach((l, i) => g.fillText(l, 14, 30 + i * 27)); this.tex.needsUpdate = true;
+    g.fillStyle = '#b8c6ee'; g.font = '18px monospace'; lines.forEach((l, i) => g.fillText(l, 14, 26 + i * 30)); this.tex.needsUpdate = true;
   }
 }

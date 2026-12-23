@@ -100,8 +100,19 @@ export class Props {
     if (!p) return;
     for (const b of this.barricades) {
       const t=this.interaction.byId(b.id); if (!t || t.kind!==b.kind) continue;
-      const obj=p.clone(true); obj.position.copy(t.center); obj.position.y-=.65;
+      const obj=new THREE.Group(), fit=new THREE.Group(); obj.add(fit); fit.add(p.clone(true));
       const thin=t.kind==='door' ? t.meta.thin : this.interaction.world.meta.windows.find(w=>w.id===t.id)?.thin;
+      const width=t.kind==='window'
+        ? (t.meta.size?.[0] || Math.abs(t.meta.free[0]-t.meta.hinge[0])+Math.abs(t.meta.free[1]-t.meta.hinge[2]))
+        : t.meta.leaves.reduce((sum,l)=>sum+Math.hypot(l.free[0]-l.hinge[0],l.free[1]-l.hinge[2]),0);
+      const height=t.kind==='window' ? (t.meta.size?.[1] || 1) : 2.1;
+      const boardHeight=t.kind==='window' ? height*.88 : 1.35;
+      fit.scale.set(width*.94/.95,boardHeight/1.35,1);
+      fit.position.y=-boardHeight/2;
+      obj.position.copy(t.center);
+      // Mount the boards on the room side of the glass and frame.
+      if (t.kind==='window') obj.position.addScaledVector(t.inward,.20);
+      else obj.position.addScaledVector(t.n,.20);
       if (thin==='x') obj.rotation.y=Math.PI/2;
       this.boards.add(obj);
     }

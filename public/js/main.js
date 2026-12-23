@@ -14,6 +14,8 @@ import { Monster } from './monster.js';
 import { Round } from './round.js';
 import { HorrorAudio } from './audio.js';
 import { Props } from './props.js';
+import { SurvivalEffects } from './survival.js';
+import { TapePass } from './tape-pass.js';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status'), bar = $('barfill'), overlay = $('overlay'), btnVR = $('btnVR'), btnPC = $('btnPC');
@@ -26,7 +28,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 600);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
-buildEnvironment(scene, renderer);
+const environment=buildEnvironment(scene, renderer);
 let game = null;
 
 async function boot() {
@@ -42,15 +44,46 @@ async function boot() {
     const remotes = new Remotes(scene);
     const monster = new Monster(scene, world, interaction);
     const round = new Round(), audio = new HorrorAudio();
+    const survival=new SurvivalEffects(camera,world,interaction);
+    const tape=new TapePass(renderer);
+    let caughtSent=new Set(), cameraButton=false;
     let props;
     const myName = CFG.playerName || 'Ape' + (100 + Math.floor(Math.random() * 900));
     const net = new NetClient(myName, {
+      lobbyState: state=>{
+        $('playerList').textContent='Players '+state.players.length+' · '+state.players.map(p=>p.name+(p.ready?' ✓':'')).join(', ');
+        $('startButton').disabled=state.host!==net.id;
+      },
+      lobby: code => {
+        $('lobbyStatus').textContent=code ? 'Private server code: '+code : 'Public lobby';
+        $('copyInvite').classList.toggle('hidden',!code);
+      },
+      status: state => {
+        const messages={disconnected:'Disconnected. Reconnecting…',notFound:'Lobby not found. Check the code.',full:'Lobby is full.'};
+        if (messages[state]) {
+          $('lobbyStatus').textContent=messages[state];
+          $('copyInvite').classList.add('hidden');
+        }
+      },
       join: (id, name) => remotes.add(id, name), leave: (id) => remotes.remove(id),
       pose: (id, t, pose) => remotes.pose(id, t, pose, performance.now() / 1000),
-      monster: b => { if (!net.monsterHost && monster.ready) monster.receive(b); },
-      round: remaining => {
-        if (Number.isFinite(remaining)) round.sync(remaining);
+      monster: b => { if (monster.ready) monster.receive(b); },
+      round: (remaining,session) => {
+        if (Number.isFinite(session)) round.syncSession(session);
+        else if (Number.isFinite(remaining)) round.sync(remaining);
         else if (round.started) net.beginRound();
+      },
+      event: m => {
+        if (m.t==='retreat') {
+          survival.retreat(m.duration);
+          if (!net.connected) {
+            const outside=monster.nav.nodes.filter(n=>n.y<.25 && Math.hypot(n.x-5,n.z+5)>13);
+            const n=outside[Math.floor(Math.random()*outside.length)];
+            if (n) monster.pos.set(n.x,n.y,n.z);
+            monster.state='patrol'; monster.goal=null; monster.route=[];
+          }
+        }
+        if (m.t==='caught') survival.caughtScreen(m.variant,audio);
       },
       gear: state => props?.apply(state),
       monsterInteract: m => {
@@ -67,6 +100,37 @@ async function boot() {
         }
       }
     });
+    const inviteLink=()=>{
+      const url=new URL(location.pathname,location.origin);
+      url.searchParams.set('lobby',net.lobby); return url.href;
+    };
+    $('copyInvite').onclick=async()=>{
+      if (!net.connected || !net.lobby || net.lobby==='CREATE') return;
+      const link=inviteLink();
+      try { await navigator.clipboard.writeText(link); $('lobbyStatus').textContent='Invite link copied · '+net.lobby; }
+      catch { window.prompt('Copy this private server link',link); }
+    };
+    $('makePrivate').onclick=()=>{ $('copyInvite').classList.add('hidden'); $('lobbyStatus').textContent='Creating private server…'; net.switchLobby('CREATE'); };
+    $('joinPrivate').onclick=()=>$('joinForm').classList.toggle('hidden');
+    $('joinForm').onsubmit=e=>{
+      e.preventDefault(); const code=$('lobbyCode').value.trim().toUpperCase();
+      if (!/^[A-F0-9]{8}$/.test(code)) { $('lobbyStatus').textContent='Enter an 8-character lobby code.'; return; }
+      $('lobbyStatus').textContent='Joining private lobby…'; net.switchLobby(code);
+      $('joinForm').classList.add('hidden');
+    };
+    $('publicLobby').onclick=()=>{ $('copyInvite').classList.add('hidden'); $('lobbyStatus').textContent='Connecting to public lobby…'; net.switchLobby(''); };
+    let ready=false;
+    $('readyButton').onclick=()=>{ ready=!ready; $('readyButton').textContent=ready?'READY ✓':'READY'; net.sendEvent({t:'ready',ready}); };
+    $('startButton').onclick=()=>$('btnPC').click();
+    $('settingsButton').onclick=()=>{
+      $('dialogText').textContent='Settings: use the microphone and VHS buttons on the main menu. Camera: R on PC or A on Quest.';
+      $('menuDialog').showModal();
+    };
+    $('creditsButton').onclick=()=>{
+      $('dialogText').textContent='House Horror. Models and sound effects supplied with the project.';
+      $('menuDialog').showModal();
+    };
+    $('closeDialog').onclick=()=>$('menuDialog').close();
     props=new Props(scene,interaction,net);
     const pickTarget=(o,d)=>props.pick(o,d,CFG.reach) || interaction.pick(o,d,CFG.reach);
     const activate=(hit,o)=>props.activate(hit) || interaction.activate(hit,o);
@@ -84,7 +148,32 @@ async function boot() {
     };
     const beginPlay=()=>{
       audio.unlock();
-      if (round.begin()) net.beginRound();
+      if (!net.connected || net.monsterHost) {
+        if (round.begin()) net.beginRound();
+      }
+    };
+    $('micButton').onclick=async()=>{
+      if (survival.mic) { survival.disableMic(); $('micStatus').textContent='Microphone off.'; }
+      else $('micStatus').textContent=await survival.enableMic() ? 'Microphone on. Only volume is shared.' : 'Microphone permission was denied or unavailable.';
+      $('micButton').textContent=survival.mic ? 'DISABLE MICROPHONE' : 'ENABLE MICROPHONE';
+    };
+    $('vhsButton').onclick=()=>{ survival.enabled=!survival.enabled; $('vhsButton').textContent='VHS EFFECTS: '+(survival.enabled?'ON':'OFF'); };
+    const takePhoto=()=>{
+      if (!survival.photo(audio)) return;
+      const pose=player.poseArray(), head=Array.from(pose.slice(0,3)), quat=Array.from(pose.slice(3,7));
+      const ctrl=renderer.xr.isPresenting && player.hands.right?.ctrl;
+      if (ctrl) {
+        const p=ctrl.getWorldPosition(new THREE.Vector3()), q=ctrl.getWorldQuaternion(new THREE.Quaternion());
+        head.splice(0,3,...p.toArray()); quat.splice(0,4,...q.toArray());
+      }
+      if (net.connected) net.sendEvent({t:'photo',origin:head,rotation:quat});
+      else if (survival.visibleMonster(head,quat,monster)) {
+        survival.retreat();
+        const outside=monster.nav.nodes.filter(n=>n.y<.25 && Math.hypot(n.x-5,n.z+5)>13);
+        const n=outside[Math.floor(Math.random()*outside.length)];
+        if (n) monster.pos.set(n.x,n.y,n.z);
+        monster.state='patrol'; monster.goal=null; monster.route=[];
+      }
     };
     renderer.domElement.addEventListener('pointerdown',()=>audio.unlock());
     interaction.onAction = (pos,hit) => {
@@ -92,9 +181,11 @@ async function boot() {
       if (hit.kind==='door' || hit.kind==='window') net.worldInteract(hit.kind,hit.target.id,hit.target.open);
     };
     monster.start().catch(e => console.error('Monster initialization failed',e));
+    const invite=Q.get('lobby')?.toUpperCase();
+    if (invite && /^[A-F0-9]{8}$/.test(invite)) net.lobby=invite;
     if (!Q.has('offline') && !Q.has('test-offline')) net.connect();
     hud.extra = () => [`stance ${player.stance}  speed ${player.loco.speed.toFixed(1)}`, `net ${net.connected ? 'id ' + net.id + ', ' + (net.players.size + 1) + ' players' : 'offline'}`];
-    game = { THREE, scene, camera, renderer, world, lights, interaction, player, flash, hud, net, remotes, monster, round, audio, loco: player.loco };
+    game = { THREE, scene, camera, renderer, world, lights, interaction, player, flash, hud, net, remotes, monster, round, audio, props, loco: player.loco };
 
     // start state: a few lamps on near the spawn, the rest off (dark house); flashlight in hand
     const sp = world.meta.spawn;
@@ -108,9 +199,11 @@ async function boot() {
     player.onKey = (code) => {
       if (renderer.xr.isPresenting) return;
       if (code === 'KeyF') flash.toggle();
+      else if (code === 'KeyR') survival.toggleCamera();
       else if (code === 'KeyQ') props.toggle();
       else if (code === 'KeyL') { const any = lights.fixtures.some((f) => f.on); lights.setAll(!any); }
       else if (code === 'KeyH') $('help').classList.toggle('hidden');
+      else if (code === 'Click' && survival.cameraMode) takePhoto();
       else if (code === 'KeyE' || code === 'Click') { const [o, d] = aimRay(); activate(pickTarget(o,d),o); }
     };
 
@@ -120,7 +213,9 @@ async function boot() {
       if (hand === 'right') ctrl.addEventListener('squeezestart',()=>props.toggle());
     };
     player.onSelect = (hand, ctrl) => {
+      if (survival.ended) { location.reload(); return; }
       if (hand === 'left') { flash.toggle(); player.haptic('left', 0.2, 25); return; }
+      if (survival.cameraMode) { takePhoto(); return; }
       const o = new THREE.Vector3(), d = new THREE.Vector3(0, 0, -1); ctrl.getWorldPosition(o); d.transformDirection(ctrl.matrixWorld);
       const hit = pickTarget(o,d);
       if (activate(hit, player.headWorld(new THREE.Vector3()))) player.haptic('right', 0.6, 60);
@@ -130,47 +225,67 @@ async function boot() {
 
     // ---- main loop ----
     const clock = new THREE.Clock(); const tmpO = new THREE.Vector3(), tmpD = new THREE.Vector3();
-    let monsterNetTimer=0, wasHost=true;
     renderer.setAnimationLoop(() => {
       const dt = Math.min(clock.getDelta(), 0.1);
       player.update(dt); constrainForest(player.rig,player.headWorld(tmpO)); interaction.update(dt); lights.update(dt);
       const nowS = performance.now() / 1000; net.tick(dt, nowS, player.poseArray()); remotes.update(nowS);
       const active=round.active, status=$('roundStatus');
+      const button=!!player.hands.right?.src?.gamepad?.buttons?.[4]?.pressed;
+      if (renderer.xr.isPresenting && button && !cameraButton) survival.toggleCamera();
+      cameraButton=button;
+      $('photoFrame').classList.toggle('hidden',!survival.cameraMode || renderer.xr.isPresenting);
+      survival.update(dt,nowS,round,net,player,monster,audio);
+      if (round.won && !survival.lightingChanged) {
+        survival.lightingChanged=true;
+        environment.moonLight.color.set(0xffdfad); environment.moonLight.intensity=.85;
+        environment.sky.material.color.set(0xffdfbf); environment.stars.visible=false;
+        scene.background.set(0x756c78); scene.fog.color.set(0x756c78);
+        const win=audio.play('stinger',null,.5); if (win) win.source.playbackRate.value=1.4;
+      }
+      hud.survivalStatus=survival.panel.textContent;
+      const retreat=survival.cooldown>0;
       props.updateHeld(camera,renderer.xr.isPresenting ? player.hands.right : null);
       const label=round.started && !active ? 'Prepare for the monster  ·  '+round.seconds+'s' : '';
       if (status.textContent!==label) status.textContent=label;
       status.classList.toggle('hidden',!label || renderer.xr.isPresenting);
       hud.roundStatus=label ? 'Prepare  '+round.seconds+'s' : '';
-      if (monster.actor) monster.actor.root.visible=active && monster.ready;
-      if (monster.ready && active) {
-        const host=net.monsterHost;
-        if (host) {
-          if (!wasHost) { monster.goal=null; monster.state='patrol'; monster.history.clear(); }
+      if (monster.actor) monster.actor.root.visible=active && !round.won && !retreat && monster.ready;
+      if (monster.ready && active && !round.won && !retreat) {
+        if (net.connected) {
+          monster.updateRemote(dt);
+        } else {
           const people=[];
           if (monster.scan+dt>=.2) {
             const head=player.headWorld(new THREE.Vector3());
             const floor=Math.max(0,groundHeight(world.bvh,head.x,head.y-.12,head.z) ?? 0);
-            people.push({id:'local',head,floor,hidden:player.stance==='crawl'});
+            people.push({id:'local',head,floor,hidden:survival.hiding(player,head)});
+            if (survival.level>.08 && Math.hypot(head.x-monster.pos.x,head.z-monster.pos.z)<2+survival.level*12)
+              monster.noise(new THREE.Vector3(head.x,floor,head.z),.5+survival.level*.5);
             for (const [id,r] of remotes.map) {
               const snaps=r.buf.snaps, p=snaps[snaps.length-1]?.p;
               if (!p) continue;
               const h=new THREE.Vector3(p[0],p[1],p[2]);
               const f=Math.max(0,groundHeight(world.bvh,h.x,h.y-.12,h.z) ?? 0);
-              people.push({id,head:h,floor:f,hidden:h.y-f<.75});
+              people.push({id,head:h,floor:f,hidden:survival.hiding(player,h)});
             }
           }
           monster.update(dt,people);
-          monsterNetTimer+=dt;
-          if (monsterNetTimer>=.1) { monsterNetTimer=0; net.sendMonster(monster.packet()); }
-        } else monster.updateRemote(dt);
-        wasHost=host;
+          if (monster.state==='chase') for (const p of people) {
+            if (Math.hypot(p.head.x-monster.pos.x,p.head.z-monster.pos.z)<.85 &&
+                Math.abs(p.floor-monster.pos.y)<.6 && !caughtSent.has(p.id)) {
+              caughtSent.add(p.id);
+              if (p.id==='local') survival.caughtScreen(Math.floor(Math.random()*3),audio);
+              else net.sendEvent({t:'caught',id:p.id});
+            }
+          }
+        }
       }
       audio.update(camera,monster,active,nowS);
       // hover prompt / ray colour
       if (!renderer.xr.isPresenting) { const [o, d] = aimRay(); hud.setPrompt(prompt(pickTarget(o,d))); }
       else { const r = player.hands.right; if (r) { r.ctrl.getWorldPosition(tmpO); tmpD.set(0, 0, -1).transformDirection(r.ctrl.matrixWorld); const hit = interaction.pick(tmpO, tmpD, CFG.reach); r.line.material.color.set(hit ? 0xffb35a : 0x8fa3d8); r.line.material.opacity = hit ? 0.95 : 0.5; r.line.scale.z = hit ? hit.dist : CFG.reach; } }
       hud.update(dt);
-      renderer.render(scene, camera);
+      tape.render(scene,camera,nowS,survival.enabled);
     });
 
     // ---- start buttons ----

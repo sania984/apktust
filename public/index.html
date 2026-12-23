@@ -22,6 +22,15 @@
   #prompt{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);padding:6px 14px;background:#0009;border:1px solid #3a4a73;border-radius:4px;font-size:15px;display:none;z-index:5;pointer-events:none}
   #cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff6;z-index:5;pointer-events:none;display:none}
   #roundStatus{position:fixed;top:18px;left:50%;transform:translateX(-50%);padding:8px 18px;border:1px solid #52628c;border-radius:6px;background:#080d19dd;color:#e0e8ff;font-size:18px;z-index:6;pointer-events:none;white-space:nowrap}
+  #survivalPanel{position:fixed;bottom:4%;left:50%;transform:translateX(-50%);z-index:6;background:#080d19cc;color:#cbd9f0;padding:5px 10px;font:14px monospace;pointer-events:none}
+  #survivalPanel:empty{display:none}
+  #endScreen{position:fixed;inset:0;z-index:20;background:#080a10;color:#dce4f7;display:flex;align-items:center;justify-content:center;flex-direction:column}
+  #endScreen.attack0{animation:impact .2s 8} #endScreen.attack1{background:#020204} #endScreen.attack2{animation:fadeout 4s forwards}
+  #endScreen[class^="attack"]::before{content:"";position:absolute;width:24vw;height:62vh;background:#171b26;clip-path:polygon(40% 0,60% 0,68% 20%,92% 30%,100% 70%,72% 56%,70% 100%,30% 100%,28% 56%,0 70%,8% 30%,32% 20%);opacity:.8;animation:approach 4s forwards;pointer-events:none}
+  #endScreen.attack1::before{animation:vanish 4s forwards} #endScreen.attack2::before{animation:drag 4s forwards}
+  @keyframes approach{to{transform:scale(2.2)}} @keyframes vanish{to{transform:scale(.1);opacity:0}} @keyframes drag{to{transform:translateX(70vw) scale(.4);opacity:0}}
+  @keyframes impact{50%{transform:translateX(5px)}} @keyframes fadeout{to{background:#000;color:#000}}
+  #photoFrame{position:fixed;inset:13%;border:2px solid #cbd8ee88;pointer-events:none;z-index:5}
   #help{position:fixed;right:10px;bottom:10px;font-size:12px;line-height:1.55;color:#9aa8cc;background:#0008;border:1px solid #2a3552;padding:8px 12px;border-radius:6px;z-index:5;display:none}
   .hidden{display:none!important}
 </style>
@@ -36,13 +45,38 @@
     <button id="btnVR" disabled>ENTER VR</button>
     <button id="btnPC" disabled>PLAY ON PC</button>
   </div>
+  <div class="btns">
+    <button id="makePrivate">MAKE PRIVATE SERVER</button>
+    <button id="joinPrivate">JOIN PRIVATE SERVER</button>
+    <button id="publicLobby">PUBLIC LOBBY</button>
+  </div>
+  <form id="joinForm" class="hidden">
+    <input id="lobbyCode" placeholder="Enter lobby code" maxlength="8" autocomplete="off">
+    <button>JOIN</button>
+  </form>
+  <p id="lobbyStatus">Public lobby</p>
+  <button id="copyInvite" class="hidden">COPY INVITE LINK</button>
+  <p id="playerList">Connecting...</p>
+  <div class="btns">
+    <button id="readyButton">READY</button>
+    <button id="startButton">START GAME</button>
+    <button id="settingsButton">SETTINGS</button>
+    <button id="creditsButton">CREDITS</button>
+  </div>
+  <dialog id="menuDialog"><p id="dialogText"></p><button id="closeDialog">CLOSE</button></dialog>
+  <div class="btns">
+    <button id="micButton">ENABLE MICROPHONE</button>
+    <button id="vhsButton">VHS EFFECTS: ON</button>
+  </div>
+  <p id="micStatus">Microphone off. Only volume is shared.</p>
   <p style="font-size:13px;opacity:.55">VR (Quest): right trigger = open / close doors, windows, switch lamps &middot; left trigger = flashlight &middot; left stick = move (test only) &middot; right stick = turn</p>
 </div>
 <div id="hud"></div>
 <div id="roundStatus" class="hidden"></div>
+<div id="photoFrame" class="hidden"></div>
 <div id="cross"></div>
 <div id="prompt"></div>
-<div id="help">WASD move &middot; Shift sprint &middot; C crouch &middot; Mouse look<br>E / click: open door, window, switch lamp<br>F flashlight &middot; L all lamps on/off &middot; H hide this help</div>
+<div id="help">WASD move &middot; Shift sprint &middot; C crouch &middot; Mouse look<br>E / click: interact &middot; R camera &middot; Q hammer<br>F flashlight &middot; L all lamps on/off &middot; H hide this help</div>
 <script type="importmap">
 { "imports": {
   "three": "/vendor/three/three.module.js",

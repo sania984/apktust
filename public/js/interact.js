@@ -48,6 +48,7 @@ export class Door {
     for (const l of this.leaves) { if (open && dir) l.sign = swingSign(l.hinge, l.free, dir); l.target = open ? l.maxAngle : 0; }
   }
   breakDoor(side=1) {
+    this.barricaded=false;
     if (this.broken) return;
     this.broken=true;
     for (const l of this.leaves) l.maxAngle=THREE.MathUtils.degToRad(155);
@@ -60,18 +61,45 @@ export class Door {
 
 export class Win {
   constructor(root, meta, entry) {
-    this.kind = 'window'; this.id = meta.id; this.name = 'window'; this.open = false; this.broken = false;
+    this.kind = 'window'; this.id = meta.id; this.meta=meta; this.name = 'window'; this.open = false; this.broken = false;
     this.inward = new THREE.Vector3(...(entry ? entry.outward : [0, 0, 1])).multiplyScalar(-1);
     this.leaf = new Hinged(root, meta.id, meta.node, meta.hinge, meta.free, 80); this.meshes = this.leaf.meshes;
     this.center = new THREE.Vector3(...meta.center);
+    const width=meta.size?.[0] || Math.abs(meta.free[0]-meta.hinge[0])+Math.abs(meta.free[1]-meta.hinge[2]);
+    const half=meta.thin==='x' ? new THREE.Vector3(.07,.5,width/2) : new THREE.Vector3(width/2,.5,.07);
+    this.pickBox=new THREE.Box3(this.center.clone().sub(half),this.center.clone().add(half));
+    this.pane=null;
+    const node=this.leaf.node;
+    if (node?.isMesh) {
+      // The house contains four overlapping, double-sided glass triangles per sash.
+      // Separate them from the frame so the pane is drawn once and can be hidden.
+      const geo=node.geometry.clone(), pos=geo.attributes.position;
+      geo.computeBoundingBox();
+      const bounds=geo.boundingBox, size=bounds.getSize(new THREE.Vector3());
+      const keep=[], count=geo.index ? geo.index.count : pos.count;
+      for (let i=0;i<count;i+=3) {
+        const ids=[0,1,2].map(j=>geo.index ? geo.index.getX(i+j) : i+j);
+        const [a,b,c]=ids.map(k=>new THREE.Vector3().fromBufferAttribute(pos,k));
+        const area=b.sub(a).cross(c.sub(a)).length()*.5;
+        if (area<size.x*size.y*.22) keep.push(...ids);
+      }
+      if (keep.length<count && size.x>0 && size.y>0) {
+        geo.setIndex(keep); geo.clearGroups(); node.geometry=geo;
+        const frame=node.material.clone(); frame.transparent=false; frame.depthWrite=true; frame.opacity=1; node.material=frame;
+        this.pane=new THREE.Mesh(new THREE.PlaneGeometry(size.x*.94,size.y*.94),
+          new THREE.MeshStandardMaterial({color:0x9ab4bf,transparent:true,opacity:.12,depthWrite:false,side:THREE.DoubleSide,roughness:.2,forceSinglePass:true}));
+        bounds.getCenter(this.pane.position); node.add(this.pane); this.meshes=[node,this.pane];
+      }
+    }
   }
   toggle() { this.setOpen(!this.open); return this.open; }
   setOpen(open) { if ((this.barricaded && open) || (this.broken && !open)) return; this.open = open; if (open) this.leaf.sign = swingSign(this.leaf.hinge, this.leaf.free, this.inward); this.leaf.target = open ? this.leaf.maxAngle : 0; }
   breakWindow() {
+    this.barricaded=false;
     if (this.broken) return;
     this.broken=true; this.leaf.maxAngle=THREE.MathUtils.degToRad(155); this.setOpen(true);
   }
-  update(dt) { this.leaf.update(dt); }
+  update(dt) { this.leaf.update(dt); if (this.pane) this.pane.visible=!this.broken && !this.barricaded; }
   prompt() { return this.broken ? 'Broken window' : this.open ? 'Close window' : 'Open window'; }
 }
 
@@ -92,7 +120,7 @@ export class Interaction {
     const tmp = new THREE.Vector3();
     for (const p of this.pickables) {
       let dist = null;
-      if (p.pickBox && !p.open && !p.leaves.some((l) => l.angle > 0.02)) { if (ray.intersectBox(p.pickBox, tmp)) dist = tmp.distanceTo(ray.origin); }
+      if (p.pickBox && !p.open && !(p.leaves || [p.leaf]).some((l) => l.angle > 0.02)) { if (ray.intersectBox(p.pickBox, tmp)) dist = tmp.distanceTo(ray.origin); }
       else { const h = this.raycaster.intersectObjects(p.meshes, false)[0]; if (h) dist = h.distance; }
       if (dist !== null && dist <= maxDist && (!best || dist < best.dist)) best = { kind: p.kind, target: p, dist };
     }
