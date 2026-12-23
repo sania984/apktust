@@ -25,7 +25,7 @@ async function loadActor(index) {
     model = await new FBXLoader(manager).loadAsync(spec.url); clips = model.animations || [];
     const loader = new THREE.TextureLoader();
     const [base,normal,rough] = await Promise.all(['base','normal','roughness'].map(n => loader.loadAsync('/assets/monsters/shiver/'+n+'.png')));
-    base.colorSpace = THREE.SRGBColorSpace;
+    base.colorSpace = THREE.SRGBColorSpace; base.magFilter=THREE.NearestFilter;
     model.traverse(o => {
       if (!o.isMesh) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];

@@ -27,6 +27,7 @@ export class NetClient {
         else if (m.t === 'round') this.hooks.round?.(m.remaining,m.sessionRemaining);
         else if (['mic','photoRequest','retreat','caught','powerState','powerChallenge','powerResult'].includes(m.t)) this.hooks.event?.(m);
         else if (m.t === 'gearState') this.hooks.gear?.(m);
+        else if (m.t === 'cosmetic') this.hooks.cosmetic?.(m.id,m.item);
         else if (m.t === 'lobbyState') this.hooks.lobbyState?.(m);
         else if (m.t === 'join') this._join(m.id, m.name); else if (m.t === 'leave') this._leave(m.id);
         else if (m.t === 'monsterInteract' || m.t === 'worldInteract' || m.t === 'monsterBreak') this.hooks.monsterInteract?.(m);

@@ -63,7 +63,7 @@ function buildForest(scene) {
     new FBXLoader(manager).loadAsync('/assets/forest/trees.fbx'),
     new THREE.TextureLoader().loadAsync('/assets/forest/tree.png')
   ]).then(([model,texture])=>{
-    texture.colorSpace=THREE.SRGBColorSpace;
+    texture.colorSpace=THREE.SRGBColorSpace; texture.magFilter=THREE.NearestFilter;
     model.updateMatrixWorld(true);
     const geometries=[];
     model.traverse(o=>{

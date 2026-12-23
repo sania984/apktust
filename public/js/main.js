@@ -18,6 +18,8 @@ import { SurvivalEffects } from './survival.js';
 import { TapePass } from './tape-pass.js';
 import { PowerSystem } from './power.js';
 import { addWeathering, Haunt } from './weathering.js';
+import { WinterScene } from './winter.js';
+import { CosmeticsShop } from './cosmetics.js';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status'), bar = $('barfill'), overlay = $('overlay'), btnVR = $('btnVR'), btnPC = $('btnPC');
@@ -31,6 +33,7 @@ const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 6
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 const environment=buildEnvironment(scene, renderer);
+const winter=new WinterScene(scene,environment);
 let game = null;
 
 async function boot() {
@@ -57,6 +60,7 @@ async function boot() {
     let caughtSent=new Set(), cameraButton=false;
     let props;
     let power;
+    let shop;
     const myName = CFG.playerName || 'Ape' + (100 + Math.floor(Math.random() * 900));
     const net = new NetClient(myName, {
       lobbyState: state=>{
@@ -64,6 +68,7 @@ async function boot() {
         $('startButton').disabled=state.host!==net.id;
       },
       lobby: code => {
+        shop?.sync();
         $('lobbyStatus').textContent=code ? 'Private server code: '+code : 'Public lobby';
         $('copyInvite').classList.toggle('hidden',!code);
       },
@@ -75,6 +80,7 @@ async function boot() {
         }
       },
       join: (id, name) => remotes.add(id, name), leave: (id) => remotes.remove(id),
+      cosmetic: (id,item) => remotes.equip(id,item),
       pose: (id, t, pose) => remotes.pose(id, t, pose, performance.now() / 1000),
       monster: b => { if (monster.ready) monster.receive(b); },
       round: (remaining,session) => {
@@ -110,6 +116,7 @@ async function boot() {
         }
       }
     });
+    shop=new CosmeticsShop(net);
     const inviteLink=()=>{
       const url=new URL(location.pathname,location.origin);
       url.searchParams.set('lobby',net.lobby); return url.href;
@@ -200,7 +207,7 @@ async function boot() {
     if (invite && /^[A-F0-9]{8}$/.test(invite)) net.lobby=invite;
     if (!Q.has('offline') && !Q.has('test-offline')) net.connect();
     hud.extra = () => [`stance ${player.stance}  speed ${player.loco.speed.toFixed(1)}`, `net ${net.connected ? 'id ' + net.id + ', ' + (net.players.size + 1) + ' players' : 'offline'}`];
-    game = { THREE, scene, camera, renderer, world, lights, interaction, player, flash, hud, net, remotes, monster, round, audio, props, power, loco: player.loco };
+    game = { THREE, scene, camera, renderer, world, lights, interaction, player, flash, hud, net, remotes, monster, round, audio, props, power, winter, shop, loco: player.loco };
 
     // start state: a few lamps on near the spawn, the rest off (dark house); flashlight in hand
     const sp = world.meta.spawn;
@@ -246,6 +253,7 @@ async function boot() {
       const dt = Math.min(clock.getDelta(), 0.1);
       player.update(dt); constrainForest(player.rig,player.headWorld(tmpO)); interaction.update(dt); lights.update(dt);
       const nowS = performance.now() / 1000; net.tick(dt, nowS, player.poseArray()); remotes.update(nowS);
+      winter.update(nowS);
       power.update(round.active && !round.won,player.headWorld(tmpO).toArray(),renderer.xr.isPresenting,nowS);
       const active=round.active, status=$('roundStatus');
       haunt.update(nowS,active && !round.won,reduced);

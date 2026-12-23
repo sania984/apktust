@@ -11,6 +11,8 @@ import { WebSocketServer } from 'ws';
 import { randomBytes } from 'node:crypto';
 import { HAMMER_USES, HAMMER_SLOTS, nearPosition } from './public/js/gear-rules.js';
 import { ServerMonster } from './server-monster.js';
+import { PowerRound } from './public/js/power-rules.js';
+import { validCosmetic } from './public/js/cosmetics-rules.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const useHttps = process.argv.includes('--https');
@@ -94,6 +96,7 @@ const remaining=()=>roundDeadline===null ? null : Math.max(0,roundDeadline-Date.
 const sessionRemaining=()=>roundDeadline===null ? null : Math.max(0,roundDeadline+SURVIVAL_MS-Date.now());
 let photoUntil=0;
 let monster=null;
+let power=new PowerRound(event=>broadcastJSON(event));
 const cleanName = (n, id) => { const s = String(n || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 16); return s || `Ape${id}`; };
 function broadcastJSON(obj, exceptId) { const m = JSON.stringify(obj); for (const [id, p] of players) if (id !== exceptId && p.ws.readyState === 1) p.ws.send(m); }
 function startMonster() {
@@ -108,6 +111,7 @@ function startMonster() {
   for (const [key,open] of worldStates) if (key.startsWith('door:')) monster.doorOpen.set(key.slice(5),open);
 }
 function tick(now) {
+  if (roundDeadline!==null && now>=roundDeadline && now<roundDeadline+SURVIVAL_MS) power.tick(now);
   if (!monster || !players.size || roundDeadline===null || now<roundDeadline || now>=roundDeadline+SURVIVAL_MS) return;
   monster.tick(.1,now,players);
   const packet=monster.packet();
@@ -119,8 +123,10 @@ function join(ws, req) {
   let name = ''; try { name = new URL(req.url, 'http://x').searchParams.get('name'); } catch { /* ignore */ }
   const used=new Set([...players.values()].map(p=>p.gear.slot));
   const slot=HAMMER_SLOTS.findIndex((_,i)=>!used.has(i));
-  const me = { ws, name: cleanName(name, id), last: 0, alive: true, gear:{slot,held:false,uses:HAMMER_USES} }; players.set(id, me);
+  const me = { ws, name: cleanName(name, id), last: 0, alive: true, cosmetic:'', gear:{slot,held:false,uses:HAMMER_USES} }; players.set(id, me);
   ws.send(JSON.stringify({ t: 'welcome', code, id, name: me.name, roundRemaining:remaining(), sessionRemaining:sessionRemaining(), players: [...players].filter(([k]) => k !== id).map(([k, p]) => ({ id: k, name: p.name })) }));
+  ws.send(JSON.stringify(power.snapshot()));
+  for (const [other,p] of players) if (other!==id && p.cosmetic) ws.send(JSON.stringify({t:'cosmetic',id:other,item:p.cosmetic}));
   for (const entry of brokenDoors.values()) ws.send(JSON.stringify(entry));
   for (const [key,open] of worldStates) {
     const [kind,id]=key.split(':'); ws.send(JSON.stringify({t:'worldInteract',kind,id,open}));
@@ -136,6 +142,12 @@ function join(ws, req) {
       if (data.length > 512) return;
       let m; try { m = JSON.parse(String(data)); } catch { return; }
       if (!m || typeof m!=='object') return;
+      if (m.t==='equipCosmetic') {
+        if (typeof m.item==='string' && validCosmetic(m.item)) {
+          me.cosmetic=m.item; broadcastJSON({t:'cosmetic',id,item:m.item},id);
+        }
+        return;
+      }
       if (m.t==='ready' && typeof m.ready==='boolean') { me.ready=m.ready; broadcastJSON(lobbyState()); return; }
       if (m.t==='gearPickup') {
         if (!me.gear.held && nearPosition(me.pose,HAMMER_SLOTS[me.gear.slot])) {
@@ -154,8 +166,14 @@ function join(ws, req) {
       }
       if (m.t==='roundStart') {
         if (!host && roundDeadline===null) return;
-        if (roundDeadline===null) { roundDeadline=Date.now()+PREP_MS; startMonster(); broadcastJSON({t:'round',remaining:remaining(),sessionRemaining:sessionRemaining()}); }
+        if (roundDeadline===null) { roundDeadline=Date.now()+PREP_MS; power.schedule(roundDeadline); startMonster(); broadcastJSON({t:'round',remaining:remaining(),sessionRemaining:sessionRemaining()}); }
         else ws.send(JSON.stringify({t:'round',remaining:remaining(),sessionRemaining:sessionRemaining()}));
+        return;
+      }
+      if (m.t==='powerStart' || m.t==='powerHit') {
+        if (roundDeadline===null || remaining()>0 || sessionRemaining()===0) return;
+        const result=m.t==='powerStart' ? power.start(id,me.pose,Date.now()) : power.hit(id,me.pose,Date.now());
+        if (result) ws.send(JSON.stringify(result));
         return;
       }
       if (m.t==='mic' && Number.isFinite(m.level) && roundDeadline!==null && remaining()===0) {
@@ -196,9 +214,10 @@ function join(ws, req) {
     for (const [k, p] of players) if (k !== id && p.ws.readyState === 1) p.ws.send(out, { binary: true });
   });
   ws.on('close', () => {
+    power.sessions.delete(id);
     players.delete(id); broadcastJSON({ t: 'leave', id });
     monster?.caught.delete(id);
-    if (!players.size) { roundDeadline=null; monster=null; brokenDoors.clear(); barricades.clear(); worldStates.clear(); if (code) rooms.delete(code); }
+    if (!players.size) { roundDeadline=null; monster=null; power=new PowerRound(event=>broadcastJSON(event)); brokenDoors.clear(); barricades.clear(); worldStates.clear(); if (code) rooms.delete(code); }
     else { broadcastJSON(gearState()); broadcastJSON(lobbyState()); }
   });
   ws.on('error', () => {});

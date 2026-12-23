@@ -2,6 +2,8 @@
 // Step 10 swaps this for your capuchin model; the pose interface (setPose) stays the same.
 import * as THREE from 'three';
 import { SnapshotBuffer } from './net/snapshots.js';
+import { CapuchinRig } from './capuchin-rig.js';
+import { makeCosmetic } from './cosmetics.js';
 
 const geoSphere = new THREE.SphereGeometry(1, 10, 8), geoCyl = new THREE.CylinderGeometry(1, 1, 1, 8, 1);
 const matCache = new Map();
@@ -31,11 +33,36 @@ export class Ape {
       if (name) { this.label = nameplate(name); this.group.add(this.label); }
     }
     scene.add(this.group);
+    this.fallback=this.group.children.filter(o=>o!==this.label);
+    if (body) { this.cosmeticMount=new THREE.Group(); this.group.add(this.cosmeticMount); }
+    CapuchinRig.create(!body).then(rig=>{
+      if(this.disposed){rig.dispose();return;}
+      this.rig=rig;this.group.add(rig.root);
+      for(const o of this.fallback) o.visible=false;
+      if(this.lastPose) this.setPose(...this.lastPose);
+    }).catch(e=>console.warn('Capuchin rig unavailable; using fallback avatar',e));
   }
-  dispose(scene) { scene.remove(this.group); if (this.label) { this.label.material.map.dispose(); this.label.material.dispose(); } }
+  async setCosmetic(id) {
+    if (!this.cosmeticMount || this.cosmeticId===id) return;
+    this.cosmeticId=id; this.cosmeticMount.clear();
+    if (!id) return;
+    try {
+      const item=await makeCosmetic(id);
+      if (!this.disposed && this.cosmeticId===id && item) this.cosmeticMount.add(item);
+    } catch (e) { console.warn('Cosmetic unavailable',e); }
+  }
+  dispose(scene) { this.disposed=true;this.rig?.dispose();scene.remove(this.group); if (this.label) { this.label.material.map.dispose(); this.label.material.dispose(); } }
 
   /** world-space head position + rotation (Quaternion) and hand positions */
   setPose(head, headQuat, left, right) {
+    if (this.cosmeticMount) { this.cosmeticMount.position.copy(head); this.cosmeticMount.quaternion.copy(headQuat); }
+    if (!this.rig && !this.lastPose) this.lastPose=[head.clone(),headQuat.clone(),left.clone(),right.clone()];
+    else if (!this.rig) {this.lastPose[0].copy(head);this.lastPose[1].copy(headQuat);this.lastPose[2].copy(left);this.lastPose[3].copy(right);}
+    if (this.rig) {
+      this.rig.pose(head,headQuat,left,right);
+      if(this.label) this.label.position.copy(head).add(_s.set(0,.33,0));
+      return;
+    }
     _e.setFromQuaternion(headQuat, 'YXZ'); _e.x = 0; _e.z = 0; _q.setFromEuler(_e);        // body follows head yaw only
     _f.set(0, 0, -1).applyQuaternion(_q); _r.set(1, 0, 0).applyQuaternion(_q);
     if (this.body) {
@@ -59,6 +86,7 @@ export class Remotes {
   constructor(scene) { this.scene = scene; this.map = new Map(); this.out = new Float32Array(13); this.q = new THREE.Quaternion(); this.h = new THREE.Vector3(); this.l = new THREE.Vector3(); this.r = new THREE.Vector3(); }
   add(id, name) { if (this.map.has(id)) return; this.map.set(id, { name, buf: new SnapshotBuffer(0.1), ape: new Ape(this.scene, { name, hue: (id * 0.137) % 1 }), shown: false }); this.map.get(id).ape.group.visible = false; }
   remove(id) { const p = this.map.get(id); if (!p) return; p.ape.dispose(this.scene); this.map.delete(id); }
+  equip(id,item) { this.map.get(id)?.ape.setCosmetic(item); }
   pose(id, senderTime, pose, now) { if (!this.map.has(id)) this.add(id, 'Ape' + id); this.map.get(id).buf.push(senderTime, now, pose); }
   update(now) {
     for (const p of this.map.values()) {

@@ -22,7 +22,7 @@ async function fbx(name,texture,dimensions) {
     new FBXLoader(manager).loadAsync(base+name+'.fbx'),
     new THREE.TextureLoader().loadAsync(base+texture)
   ]);
-  map.colorSpace=THREE.SRGBColorSpace;
+  map.colorSpace=THREE.SRGBColorSpace; map.magFilter=THREE.NearestFilter;
   model.traverse(o=>{if(o.isMesh) o.material=new THREE.MeshStandardMaterial({map,roughness:.85});});
   return normalize(model,dimensions);
 }
