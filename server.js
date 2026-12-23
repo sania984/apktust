@@ -8,6 +8,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { HAMMER_USES, HAMMER_SLOTS, nearPosition } from './public/js/gear-rules.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const useHttps = process.argv.includes('--https');
@@ -77,6 +78,10 @@ const MAX_PLAYERS = 16, POSE_LEN = 61;
 const wss = new WebSocketServer({ noServer: true, maxPayload: 512 });
 const players = new Map();   // id -> { ws, name, last }
 const brokenDoors = new Map();
+const barricades=new Map();
+const meta=JSON.parse(fs.readFileSync(path.join(ROOT,'assets/house/house-meta.json'),'utf8'));
+const gearTargets=new Map([...meta.doors.map(d=>['door:'+d.id,d.center]),...meta.windows.map(w=>['window:'+w.id,w.center])]);
+const gearState=()=>({t:'gearState',gear:[...players].map(([id,p])=>({id,...p.gear})),barricades:[...barricades.values()]});
 const PREP_MS=40000;
 let roundDeadline=null;
 const remaining=()=>roundDeadline===null ? null : Math.max(0,roundDeadline-Date.now());
@@ -91,9 +96,12 @@ wss.on('connection', (ws, req) => {
   let id = 0; for (let i = 1; i < 256; i++) if (!players.has(i)) { id = i; break; }
   if (!id || players.size >= MAX_PLAYERS) { ws.close(1013, 'room full'); return; }
   let name = ''; try { name = new URL(req.url, 'http://x').searchParams.get('name'); } catch { /* ignore */ }
-  const me = { ws, name: cleanName(name, id), last: 0, alive: true }; players.set(id, me);
+  const used=new Set([...players.values()].map(p=>p.gear.slot));
+  const slot=HAMMER_SLOTS.findIndex((_,i)=>!used.has(i));
+  const me = { ws, name: cleanName(name, id), last: 0, alive: true, gear:{slot,held:false,uses:HAMMER_USES} }; players.set(id, me);
   ws.send(JSON.stringify({ t: 'welcome', id, name: me.name, roundRemaining:remaining(), players: [...players].filter(([k]) => k !== id).map(([k, p]) => ({ id: k, name: p.name })) }));
   for (const entry of brokenDoors.values()) ws.send(JSON.stringify(entry));
+  broadcastJSON(gearState());
   broadcastJSON({ t: 'join', id, name: me.name }, id);
   ws.on('pong', () => { me.alive = true; });
   ws.on('message', (data, isBinary) => {
@@ -101,6 +109,20 @@ wss.on('connection', (ws, req) => {
     if (!isBinary) {
       if (data.length > 200) return;
       let m; try { m = JSON.parse(String(data)); } catch { return; }
+      if (!m || typeof m!=='object') return;
+      if (m.t==='gearPickup') {
+        if (!me.gear.held && nearPosition(me.pose,HAMMER_SLOTS[me.gear.slot])) {
+          me.gear.held=true; broadcastJSON(gearState());
+        }
+        return;
+      }
+      if (m.t==='gearUse') {
+        const key=m.kind+':'+m.id, pos=gearTargets.get(key);
+        if (me.gear.held && me.gear.uses>0 && pos && !barricades.has(key) && nearPosition(me.pose,pos)) {
+          me.gear.uses--; barricades.set(key,{kind:m.kind,id:m.id}); broadcastJSON(gearState());
+        }
+        return;
+      }
       if (m.t==='roundStart') {
         if (roundDeadline===null) { roundDeadline=Date.now()+PREP_MS; broadcastJSON({t:'round',remaining:remaining()}); }
         else ws.send(JSON.stringify({t:'round',remaining:remaining()}));
@@ -110,7 +132,9 @@ wss.on('connection', (ws, req) => {
         const kind=m.kind || 'door';
         if (!host || !['door','window'].includes(kind) || typeof m.id!=='string' || !/^[a-z0-9_-]{1,48}$/i.test(m.id) || ![1,-1].includes(m.side)) return;
         const entry={t:m.t,id:m.id,side:m.side,kind};
-        brokenDoors.set(kind+':'+m.id,entry); broadcastJSON(entry,id); return;
+        brokenDoors.set(kind+':'+m.id,entry); broadcastJSON(entry,id);
+        if (barricades.delete(kind+':'+m.id)) broadcastJSON(gearState());
+        return;
       }
       if (!['monsterInteract','worldInteract'].includes(m.t) || (m.t==='monsterInteract' && !host) || !['door','window'].includes(m.kind) ||
           typeof m.id !== 'string' || !/^[a-z0-9_-]{1,48}$/i.test(m.id) || typeof m.open !== 'boolean') return;
@@ -131,12 +155,14 @@ wss.on('connection', (ws, req) => {
     const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
     for (let i = 0; i < 13; i++) if (!Number.isFinite(dv.getFloat32(9 + i * 4, true))) return;
     if (!Number.isFinite(dv.getFloat64(1, true))) return;
+    me.pose=[0,1,2].map(i=>dv.getFloat32(9+i*4,true));
     const out = Buffer.allocUnsafe(POSE_LEN + 1); out[0] = 2; out[1] = id; data.copy(out, 2, 1, POSE_LEN);
     for (const [k, p] of players) if (k !== id && p.ws.readyState === 1) p.ws.send(out, { binary: true });
   });
   ws.on('close', () => {
     players.delete(id); broadcastJSON({ t: 'leave', id });
-    if (!players.size) { roundDeadline=null; brokenDoors.clear(); }
+    if (!players.size) { roundDeadline=null; brokenDoors.clear(); barricades.clear(); }
+    else broadcastJSON(gearState());
   });
   ws.on('error', () => {});
 });

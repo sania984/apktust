@@ -19,6 +19,7 @@ export class NetClient {
         let m; try { m = JSON.parse(ev.data); } catch { return; }
         if (m.t === 'welcome') { this.id = m.id; m.players.forEach((p) => this._join(p.id, p.name)); this.hooks.round?.(m.roundRemaining); this.hooks.status && this.hooks.status('connected'); }
         else if (m.t === 'round') this.hooks.round?.(m.remaining);
+        else if (m.t === 'gearState') this.hooks.gear?.(m);
         else if (m.t === 'join') this._join(m.id, m.name); else if (m.t === 'leave') this._leave(m.id);
         else if (m.t === 'monsterInteract' || m.t === 'worldInteract' || m.t === 'monsterBreak') this.hooks.monsterInteract?.(m);
         return;
@@ -34,6 +35,9 @@ export class NetClient {
   sendMonster(buffer) { if (this.connected && this.monsterHost && this.ws.readyState === 1) this.ws.send(buffer); }
   beginRound() {
     if (this.connected && this.ws.readyState===1) this.ws.send(JSON.stringify({t:'roundStart'}));
+  }
+  gearAction(action,kind,id) {
+    if (this.connected && this.ws.readyState===1) this.ws.send(JSON.stringify({t:action,kind,id}));
   }
   monsterInteract(kind,id,open) {
     if (this.connected && this.monsterHost && this.ws.readyState === 1) this.ws.send(JSON.stringify({t:'monsterInteract',kind,id,open}));

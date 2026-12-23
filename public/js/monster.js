@@ -261,7 +261,7 @@ export class Monster {
       if (next.viaWindow && this.pos.distanceTo(new THREE.Vector3(next.viaFrom.x,next.viaFrom.y,next.viaFrom.z))<.16) {
         const w=this.interaction.windows.find(w=>w.id===next.viaWindow);
         if (w) {
-          if (!w.open) { w.breakWindow(); this.onWindowBreak?.(w.id); }
+          if (!w.open || w.barricaded) { w.breakWindow(); this.onWindowBreak?.(w.id); }
           this.climb={start:this.pos.clone(),end:new THREE.Vector3(next.x,next.y,next.z)};
           this.yaw=Math.atan2(next.x-this.pos.x,next.z-this.pos.z);
           this.resumeState=this.state; this.state='climb'; this.climbTime=0;
@@ -281,10 +281,10 @@ export class Monster {
         // Open a door before moving into its leaf.
         for (const door of this.interaction.doors) {
           const ox=door.center.x-this.pos.x, oz=door.center.z-this.pos.z;
-          if (!door.open && Math.abs(door.center.y-this.pos.y-1)<1.2 &&
+          if ((!door.open || door.barricaded) && Math.abs(door.center.y-this.pos.y-1)<1.2 &&
               Math.hypot(ox,oz)<1.3 && ox*dx+oz*dz>0) {
             // Each closed door encounter gives the monster an equal chance to kick or open it.
-            if (Math.random()<.5) {
+            if (door.barricaded || Math.random()<.5) {
               this.breakSide=Math.sign(door.n.x*ox*-1+door.n.z*oz*-1)||1;
               this.breakTarget=door; this.breakTime=0; this.resumeState=this.state; this.state='break';
               this.yaw=Math.atan2(ox,oz); this.animate(dt,false); return;

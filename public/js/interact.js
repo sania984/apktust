@@ -34,7 +34,7 @@ export class Door {
   }
   /** open away from the actor at `fromPos`, close if already open */
   toggle(fromPos) {
-    if (this.broken) return true;
+    if (this.broken || this.barricaded) return this.open;
     if (!this.open) {
       const side = Math.sign(this.n.x * (fromPos.x - this.center.x) + this.n.z * (fromPos.z - this.center.z)) || 1;
       this.setOpen(true, new THREE.Vector3(-side * this.n.x, 0, -side * this.n.z));
@@ -42,6 +42,7 @@ export class Door {
     return this.open;
   }
   setOpen(open, dir) {
+    if (this.barricaded && open) return;
     if (this.broken && !open) return;
     this.open = open;
     for (const l of this.leaves) { if (open && dir) l.sign = swingSign(l.hinge, l.free, dir); l.target = open ? l.maxAngle : 0; }
@@ -65,7 +66,7 @@ export class Win {
     this.center = new THREE.Vector3(...meta.center);
   }
   toggle() { this.setOpen(!this.open); return this.open; }
-  setOpen(open) { if (this.broken && !open) return; this.open = open; if (open) this.leaf.sign = swingSign(this.leaf.hinge, this.leaf.free, this.inward); this.leaf.target = open ? this.leaf.maxAngle : 0; }
+  setOpen(open) { if ((this.barricaded && open) || (this.broken && !open)) return; this.open = open; if (open) this.leaf.sign = swingSign(this.leaf.hinge, this.leaf.free, this.inward); this.leaf.target = open ? this.leaf.maxAngle : 0; }
   breakWindow() {
     if (this.broken) return;
     this.broken=true; this.leaf.maxAngle=THREE.MathUtils.degToRad(155); this.setOpen(true);
@@ -116,6 +117,12 @@ export class Interaction {
   segments() {
     const out = [];
     for (const d of this.doors) for (const l of d.leaves) { const s = l.segment(); out.push({ ...s, y0: d.y0, y1: d.y0 + 2.1 }); }
+    for (const t of this.pickables) if (t.barricaded) {
+      const thin=t.kind==='door' ? t.meta.thin : this.world.meta.windows.find(w=>w.id===t.id)?.thin;
+      const c=t.center, dx=thin==='x' ? 0 : .55, dz=thin==='x' ? .55 : 0;
+      out.push({ax:c.x-dx,az:c.z-dz,bx:c.x+dx,bz:c.z+dz,
+        y0:t.kind==='door' ? t.y0 : c.y-.65,y1:t.kind==='door' ? t.y0+2.1 : c.y+.65});
+    }
     return out;
   }
 }

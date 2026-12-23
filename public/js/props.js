@@ -1,0 +1,143 @@
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { HAMMER_SLOTS, HAMMER_USES, nearPosition } from './gear-rules.js';
+
+const base='/assets/props/';
+function normalize(model, dimensions, stretch=false) {
+  model.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(model), size=box.getSize(new THREE.Vector3()), center=box.getCenter(new THREE.Vector3());
+  const inner=new THREE.Group(); inner.add(model);
+  model.position.sub(new THREE.Vector3(center.x,box.min.y,center.z));
+  const root=new THREE.Group(); root.add(inner);
+  const scale=dimensions.map((d,i)=>d/Math.max(.0001,size.getComponent(i)));
+  if (stretch) root.scale.set(...scale);
+  else root.scale.setScalar(Math.min(...scale));
+  return root;
+}
+async function fbx(name,texture,dimensions) {
+  const manager=new THREE.LoadingManager();
+  manager.setURLModifier(u=>/\.(png|jpe?g)(\?.*)?$/i.test(u) ? base+texture : u);
+  const [model,map]=await Promise.all([
+    new FBXLoader(manager).loadAsync(base+name+'.fbx'),
+    new THREE.TextureLoader().loadAsync(base+texture)
+  ]);
+  map.colorSpace=THREE.SRGBColorSpace;
+  model.traverse(o=>{if(o.isMesh) o.material=new THREE.MeshStandardMaterial({map,roughness:.85});});
+  return normalize(model,dimensions);
+}
+function box(parent,xyz,size,color) {
+  const m=new THREE.Mesh(new THREE.BoxGeometry(...size),new THREE.MeshStandardMaterial({color,roughness:.9}));
+  m.position.set(...xyz); parent.add(m); return m;
+}
+
+export class Props {
+  constructor(scene,interaction,net) {
+    this.scene=scene; this.interaction=interaction; this.net=net;
+    this.group=new THREE.Group(); this.group.name='House props'; scene.add(this.group);
+    this.hammers=new THREE.Group(); this.boards=new THREE.Group(); this.group.add(this.hammers,this.boards);
+    this.gear=[]; this.barricades=[]; this.equipped=false; this.templates={}; this.held=new THREE.Group();
+    this.held.visible=false; this.scene.add(this.held); this.offline();
+    this.load().catch(e=>console.warn('Props failed to load',e));
+  }
+  async load() {
+    // A small rack keeps the available hammers together in the living room.
+    const wood=0x49352b;
+    box(this.group,[2.68,.79,-3.04],[2.35,.12,1.28],wood);
+    for (const x of [1.66,3.70]) for (const z of [-3.53,-2.55]) box(this.group,[x,.38,z],[.1,.76,.1],wood);
+    const tvStand=new THREE.Group(); tvStand.position.set(1.8,0,-6.1); this.group.add(tvStand);
+    box(tvStand,[0,.67,0],[1.2,.13,.8],wood);
+    for (const x of [-.48,.48]) for (const z of [-.28,.28]) box(tvStand,[x,.32,z],[.08,.64,.08],wood);
+    const tasks=[
+      fbx('tv','tv.png',[1,.76,.7]).then(tv=>{
+        tv.position.y=.735; tv.rotation.y=Math.atan2(3.2-1.8,-4.4+6.1); tvStand.add(tv);
+      }),
+      fbx('hammer','hammer.png',[.45,.45,.45]).then(h=>{
+        this.templates.hammer=h; this.renderGear();
+      }),
+      new GLTFLoader().loadAsync(base+'planks.glb').then(g=>{
+        this.templates.planks=normalize(g.scene,[.95,1.35,.18],true); this.renderBoards();
+      })
+    ];
+    await Promise.allSettled(tasks);
+  }
+  offline() {
+    this.gear=[{id:1,slot:0,held:false,uses:HAMMER_USES}]; this.barricades=[]; this.equipped=false;
+    this.apply({gear:this.gear,barricades:[]},1);
+  }
+  apply(state,localId=this.net?.id || 1) {
+    const old=this.gear.find(g=>g.id===localId);
+    this.gear=state.gear || []; this.barricades=state.barricades || []; this.localId=localId;
+    const mine=this.gear.find(g=>g.id===localId);
+    if (mine?.held && !old?.held) this.equipped=true;
+    if (!mine?.held || !mine.uses) this.equipped=false;
+    const keys=new Set(this.barricades.map(b=>b.kind+':'+b.id));
+    for (const t of this.interaction.pickables) {
+      const next=keys.has(t.kind+':'+t.id);
+      if (next && !t.barricaded && !t.broken) t.setOpen(false);
+      t.barricaded=next;
+    }
+    this.renderGear(); this.renderBoards();
+  }
+  clear(kind,id) {
+    this.apply({gear:this.gear,barricades:this.barricades.filter(b=>b.kind!==kind || b.id!==id)},this.localId);
+  }
+  get mine() { return this.gear.find(g=>g.id===this.localId); }
+  renderGear() {
+    if (!this.hammers) return;
+    this.hammers.clear(); this.held.clear();
+    const h=this.templates.hammer;
+    if (!h) return;
+    for (const g of this.gear) if (!g.held) {
+      const obj=h.clone(true); obj.rotation.z=Math.PI/2; obj.position.set(...HAMMER_SLOTS[g.slot]);
+      obj.position.x+=.2; this.hammers.add(obj);
+    }
+    const held=h.clone(true); held.position.set(-.04,-.15,0); held.rotation.set(Math.PI/2,0,-.35); this.held.add(held);
+  }
+  renderBoards() {
+    if (!this.boards) return;
+    this.boards.clear(); const p=this.templates.planks;
+    if (!p) return;
+    for (const b of this.barricades) {
+      const t=this.interaction.byId(b.id); if (!t || t.kind!==b.kind) continue;
+      const obj=p.clone(true); obj.position.copy(t.center); obj.position.y-=.65;
+      const thin=t.kind==='door' ? t.meta.thin : this.interaction.world.meta.windows.find(w=>w.id===t.id)?.thin;
+      if (thin==='x') obj.rotation.y=Math.PI/2;
+      this.boards.add(obj);
+    }
+  }
+  toggle() { if (this.mine?.held && this.mine.uses) this.equipped=!this.equipped; }
+  pick(origin,dir,reach) {
+    if (this.mine && !this.mine.held) {
+      const p=new THREE.Vector3(...HAMMER_SLOTS[this.mine.slot]), ray=new THREE.Ray(origin,dir);
+      if (p.distanceTo(origin)<=reach && ray.distanceToPoint(p)<.28) return {kind:'hammer'};
+    }
+    return null;
+  }
+  activate(hit) {
+    if (hit?.kind==='hammer') {
+      if (this.net.connected) this.net.gearAction('gearPickup');
+      else this.apply({gear:this.gear.map(g=>({...g,held:true})),barricades:this.barricades},1);
+      return true;
+    }
+    if (this.equipped && this.mine?.uses && ['door','window'].includes(hit?.kind) && !hit.target.barricaded) {
+      if (this.net.connected) this.net.gearAction('gearUse',hit.kind,hit.target.id);
+      else this.apply({gear:this.gear.map(g=>({...g,uses:g.uses-1})),barricades:[...this.barricades,{kind:hit.kind,id:hit.target.id}]},1);
+      return true;
+    }
+    return false;
+  }
+  prompt(hit) {
+    if (hit?.kind==='hammer') return 'Pick up your hammer';
+    if (this.equipped && this.mine?.uses && ['door','window'].includes(hit?.kind) && !hit.target.barricaded)
+      return 'Barricade ('+this.mine.uses+' uses left)';
+    return null;
+  }
+  updateHeld(camera,hand) {
+    const parent=hand?.ctrl || camera;
+    if (this.held.parent!==parent) parent.add(this.held);
+    this.held.visible=!!(this.equipped && this.mine?.uses);
+    if (hand) { this.held.position.set(0,-.03,-.12); this.held.rotation.set(0,0,0); }
+    else { this.held.position.set(.28,-.23,-.48); this.held.rotation.set(0,0,0); }
+  }
+}

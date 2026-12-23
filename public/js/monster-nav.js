@@ -143,7 +143,7 @@ export class MonsterNav {
   doorCost(a,b) {
     let cost=0;
     for (const d of this.doors) {
-      if (d.open || Math.abs((a.y+b.y)/2-d.y0)>.6) continue;
+      if ((d.open && !d.barricaded) || Math.abs((a.y+b.y)/2-d.y0)>.6) continue;
       const x=(a.x-d.center.x)*d.n.x+(a.z-d.center.z)*d.n.z;
       const z=(b.x-d.center.x)*d.n.x+(b.z-d.center.z)*d.n.z;
       if ((x>0)===(z>0) || Math.abs(x-z)<1e-6) continue;
@@ -289,7 +289,7 @@ export class MonsterNav {
         const m=this.nodes[k], penalty=((this.avoid.get(this.edgeKey(id,k)) || 0)>now ? 12 : 0)
           + (this.doorBlocked(n,m) ? 24 : 0);
         const window=this.windows.find(w=>w.id===edge.window);
-        const actionCost=edge.window ? (window?.open ? 3.4 : 4.6) : this.doorCost(n,m);
+        const actionCost=edge.window ? (window?.barricaded ? 8.4 : window?.open ? 3.4 : 4.6) : this.doorCost(n,m);
         const c=cost.get(id)+Math.hypot(n.x-m.x,n.y-m.y,n.z-m.z)+penalty+actionCost;
         if (c < (cost.get(k) ?? Infinity)) {
           cost.set(k,c); prev.set(k,id);

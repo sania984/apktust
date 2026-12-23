@@ -13,6 +13,7 @@ import { Remotes } from './avatar.js';
 import { Monster } from './monster.js';
 import { Round } from './round.js';
 import { HorrorAudio } from './audio.js';
+import { Props } from './props.js';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status'), bar = $('barfill'), overlay = $('overlay'), btnVR = $('btnVR'), btnPC = $('btnPC');
@@ -41,6 +42,7 @@ async function boot() {
     const remotes = new Remotes(scene);
     const monster = new Monster(scene, world, interaction);
     const round = new Round(), audio = new HorrorAudio();
+    let props;
     const myName = CFG.playerName || 'Ape' + (100 + Math.floor(Math.random() * 900));
     const net = new NetClient(myName, {
       join: (id, name) => remotes.add(id, name), leave: (id) => remotes.remove(id),
@@ -50,6 +52,7 @@ async function boot() {
         if (Number.isFinite(remaining)) round.sync(remaining);
         else if (round.started) net.beginRound();
       },
+      gear: state => props?.apply(state),
       monsterInteract: m => {
         const target=interaction.byId(m.id);
         if (m.t==='monsterBreak') {
@@ -64,12 +67,18 @@ async function boot() {
         }
       }
     });
+    props=new Props(scene,interaction,net);
+    const pickTarget=(o,d)=>props.pick(o,d,CFG.reach) || interaction.pick(o,d,CFG.reach);
+    const activate=(hit,o)=>props.activate(hit) || interaction.activate(hit,o);
+    const prompt=hit=>props.prompt(hit) || interaction.promptFor(hit);
     monster.onInteract = (kind,id,open) => net.monsterInteract(kind,id,open);
     monster.onBreak = (id,side) => {
+      props.clear('door',id);
       net.monsterBreak(id,side);
       const d=interaction.byId(id); if (d) audio.event('door',d.center);
     };
     monster.onWindowBreak = id => {
+      props.clear('window',id);
       net.monsterBreak(id,1,'window');
       const w=interaction.byId(id); if (w) audio.event('window',w.center);
     };
@@ -99,20 +108,22 @@ async function boot() {
     player.onKey = (code) => {
       if (renderer.xr.isPresenting) return;
       if (code === 'KeyF') flash.toggle();
+      else if (code === 'KeyQ') props.toggle();
       else if (code === 'KeyL') { const any = lights.fixtures.some((f) => f.on); lights.setAll(!any); }
       else if (code === 'KeyH') $('help').classList.toggle('hidden');
-      else if (code === 'KeyE' || code === 'Click') { const [o, d] = aimRay(); interaction.activate(interaction.pick(o, d, CFG.reach), o); }
+      else if (code === 'KeyE' || code === 'Click') { const [o, d] = aimRay(); activate(pickTarget(o,d),o); }
     };
 
     // ---- VR interaction: right trigger = interact, left trigger = flashlight ----
     player.onConnected = (hand, ctrl, grip) => {
       if (hand === 'left') { flash.attachTo(ctrl); hud.attachWrist(grip); }
+      if (hand === 'right') ctrl.addEventListener('squeezestart',()=>props.toggle());
     };
     player.onSelect = (hand, ctrl) => {
       if (hand === 'left') { flash.toggle(); player.haptic('left', 0.2, 25); return; }
       const o = new THREE.Vector3(), d = new THREE.Vector3(0, 0, -1); ctrl.getWorldPosition(o); d.transformDirection(ctrl.matrixWorld);
-      const hit = interaction.pick(o, d, CFG.reach);
-      if (interaction.activate(hit, player.headWorld(new THREE.Vector3()))) player.haptic('right', 0.6, 60);
+      const hit = pickTarget(o,d);
+      if (activate(hit, player.headWorld(new THREE.Vector3()))) player.haptic('right', 0.6, 60);
     };
     renderer.xr.addEventListener('sessionstart', () => { beginPlay(); $('cross').style.display = 'none'; player.enterVR(); flash.attachTo(player.hands.left ? player.hands.left.ctrl : camera, !!player.hands.left); const s = renderer.xr.getSession(); try { s.supportedFrameRates && s.updateTargetFrameRate(s.supportedFrameRates.includes(CFG.frameRate) ? CFG.frameRate : s.supportedFrameRates[0]); } catch (e) { /* ignore */ } });
     renderer.xr.addEventListener('sessionend', () => { flash.attachTo(camera, false); flash.group.position.set(0.1, -0.1, 0); });
@@ -125,6 +136,7 @@ async function boot() {
       player.update(dt); constrainForest(player.rig,player.headWorld(tmpO)); interaction.update(dt); lights.update(dt);
       const nowS = performance.now() / 1000; net.tick(dt, nowS, player.poseArray()); remotes.update(nowS);
       const active=round.active, status=$('roundStatus');
+      props.updateHeld(camera,renderer.xr.isPresenting ? player.hands.right : null);
       const label=round.started && !active ? 'Prepare for the monster  ·  '+round.seconds+'s' : '';
       if (status.textContent!==label) status.textContent=label;
       status.classList.toggle('hidden',!label || renderer.xr.isPresenting);
@@ -155,7 +167,7 @@ async function boot() {
       }
       audio.update(camera,monster,active,nowS);
       // hover prompt / ray colour
-      if (!renderer.xr.isPresenting) { const [o, d] = aimRay(); hud.setPrompt(interaction.promptFor(interaction.pick(o, d, CFG.reach))); }
+      if (!renderer.xr.isPresenting) { const [o, d] = aimRay(); hud.setPrompt(prompt(pickTarget(o,d))); }
       else { const r = player.hands.right; if (r) { r.ctrl.getWorldPosition(tmpO); tmpD.set(0, 0, -1).transformDirection(r.ctrl.matrixWorld); const hit = interaction.pick(tmpO, tmpD, CFG.reach); r.line.material.color.set(hit ? 0xffb35a : 0x8fa3d8); r.line.material.opacity = hit ? 0.95 : 0.5; r.line.scale.z = hit ? hit.dist : CFG.reach; } }
       hud.update(dt);
       renderer.render(scene, camera);
