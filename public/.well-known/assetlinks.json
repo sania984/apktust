@@ -1,1 +1,12 @@
-
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.househorror.game",
+      "sha256_cert_fingerprints": [
+        "FA:39:E4:66:75:13:59:B9:0C:CF:A3:4B:3C:0F:AD:F2:8F:A8:0D:E4:1C:17:C2:8A:E9:6C:17:49:BD:07:13:F9"
+      ]
+    }
+  }
+]
